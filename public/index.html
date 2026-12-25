@@ -396,7 +396,7 @@ function renderPaymentsFields(){
 
   const hint = document.getElementById('paymentCountHint');
   hint.textContent = currentPayments.length
-    ? 'قيمة كل دفعة تُحسب تلقائياً: الإجمالي مقسوم على عدد الدفعات.'
+    ? (preservePaymentAmounts ? 'مبالغ الدفعات كما هي في العقد.' : 'قيمة كل دفعة تُحسب تلقائياً: الإجمالي مقسوم على عدد الدفعات.')
     : 'حدد عدد الدفعات وتاريخ بداية العقد';
 
   container.innerHTML = currentPayments.map((p, idx) => `
@@ -1060,43 +1060,16 @@ document.getElementById('pdfFileInput').addEventListener('change', async (e) => 
     if (!res.ok) throw new Error(data.error || 'تعذر قراءة الملف');
 
     const ext = data.extracted;
-    let filledCount = 0;
-
-    if (ext.propertyName) {
-      document.getElementById('propertyName').value = ext.propertyName;
-      filledCount++;
-    }
-    if (ext.tenantName) {
-      document.getElementById('tenantName').value = ext.tenantName;
-      filledCount++;
-    }
-    if (ext.tenantRepresentative) {
-      document.getElementById('tenantRepresentative').value = ext.tenantRepresentative;
-      filledCount++;
-    }
-    if (ext.tenantPhone) {
-      document.getElementById('tenantPhone').value = ext.tenantPhone;
-      filledCount++;
-    }
-    if (ext.startDate) {
-      document.getElementById('startDate').value = ext.startDate;
-      filledCount++;
-    }
-    if (ext.endDate) {
-      document.getElementById('endDate').value = ext.endDate;
-      filledCount++;
-    }
-    if (ext.totalValue) {
-      document.getElementById('totalValue').value = ext.totalValue;
-      filledCount++;
-    }
-    if (ext.hasTax !== undefined) {
-      document.getElementById('hasTaxCheck').checked = ext.hasTax;
-      filledCount++;
-    }
-    if (ext.taxRate) {
-      document.getElementById('taxRate').value = ext.taxRate;
-    }
+    // ما لم يُقرأ يبقى كما كتبه المستخدم، ويُمسح إذا كان من ملف سابق
+    const missing = [];
+    [['tenantName', 'اسم المستأجر'], ['propertyName', 'اسم العقار'], ['tenantRepresentative', 'ممثل المستأجر'], ['tenantPhone', 'الجوال'], ['startDate', 'تاريخ البداية'], ['endDate', 'تاريخ النهاية'], ['totalValue', 'قيمة العقد']].forEach(([key, name]) => {
+      const el = document.getElementById(key), before = el.value;
+      el.value = ext[key] || (before === el.dataset.scanned ? '' : before);
+      el.dataset.scanned = ext[key] ? el.value : '';
+      if (!ext[key] && !(key === 'tenantRepresentative' && ext.selfRepresented)) missing.push(name);
+    });
+    if (ext.hasTax !== undefined) document.getElementById('hasTaxCheck').checked = ext.hasTax;
+    if (ext.taxRate) document.getElementById('taxRate').value = ext.taxRate;
     if (ext.payments && ext.payments.length > 0) {
       document.getElementById('paymentFrequency').value = 'custom';
       currentPayments = ext.payments.map(p => ({
@@ -1106,15 +1079,18 @@ document.getElementById('pdfFileInput').addEventListener('change', async (e) => 
       }));
       preservePaymentAmounts = true;
       document.getElementById('paymentCount').value = currentPayments.length;
-      filledCount += currentPayments.length;
+    } else {
+      missing.push('الدفعات');
+      if (preservePaymentAmounts) { currentPayments = []; preservePaymentAmounts = false; }
     }
 
-    updateTaxPreview();
+    toggleTaxField();
     recalcAmounts();
     applyPaymentCount();
 
-    statusEl.className = 'pdf-scan-status success';
-    statusEl.textContent = `قُرئ الملف وعُبئت ${filledCount} من الحقول. راجعها قبل الحفظ.`;
+    const notes = [missing.length ? 'لم أجد: ' + missing.join('، ') + '.' : '', ...(data.warnings || [])].filter(Boolean);
+    statusEl.className = 'pdf-scan-status ' + (notes.length ? 'error' : 'success');
+    statusEl.textContent = [notes.length ? 'قُرئ جزء من الملف.' : 'قُرئ الملف وعُبئت الحقول.', ...notes, 'راجعها قبل الحفظ.'].join(' ');
   } catch (err) {
     statusEl.className = 'pdf-scan-status error';
     statusEl.textContent = `${err.message || 'تعذر قراءة ملف PDF'}`;

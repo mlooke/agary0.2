@@ -4,6 +4,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const pdfParse = require('pdf-parse');
 const multer = require('multer');
+const { readEjarContract } = require('./ejar');
 const https = require('https');
 const admin = require('firebase-admin');
 
@@ -883,35 +884,30 @@ function summarizeUnits(props, contracts) {
   });
 }
 
-// مسح ملف PDF واستخراج بيانات العقد عبر DeepSeek AI
+// مسح ملف PDF: عقود «إيجار» تُقرأ داخل الخادم، وغيرها عبر DeepSeek AI
 app.post('/api/contracts/scan-pdf', requireAuth, upload.single('pdf'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'لم يتم رفع ملف PDF' });
+  let text;
   try {
-    const pdfData = await pdfParse(req.file.buffer);
-    const text = pdfData.text || '';
-
-    // محاولة الاستخراج بالذكاء الاصطناعي
-    try {
-      const extracted = await callDeepSeek(text);
-      applyPropertyNameRule(extracted);
-      return res.json({
-        extracted,
-        source: 'ai'
-      });
-    } catch (aiErr) {
-      console.log('AI فشل، استخدام الاستخراج المحلي:', aiErr.message);
-    }
-
-    // fallback محلي
-    const extracted = extractContractData(text);
-    applyPropertyNameRule(extracted);
-    res.json({
-      extracted,
-      source: 'local'
-    });
+    text = (await pdfParse(req.file.buffer)).text || '';
   } catch (err) {
-    console.error('PDF parse error:', err);
-    res.status(500).json({ error: 'تعذر قراءة ملف PDF' });
+    console.error('PDF parse error:', err.message);
+    return res.status(500).json({ error: 'تعذر قراءة ملف PDF' });
+  }
+  if (!text.trim()) return res.status(422).json({ error: 'الملف صورة بدون نص، فلا يمكن قراءته. اكتب بيانات العقد يدوياً.' });
+
+  const ejar = readEjarContract(text);
+  if (ejar) {
+    applyPropertyNameRule(ejar.extracted);
+    return res.json({ extracted: ejar.extracted, warnings: ejar.warnings, source: 'ejar' });
+  }
+  try {
+    const extracted = await callDeepSeek(text);
+    applyPropertyNameRule(extracted);
+    res.json({ extracted, warnings: [], source: 'ai' });
+  } catch (aiErr) {
+    console.log('تعذرت قراءة العقد بالذكاء الاصطناعي:', aiErr.message);
+    res.status(502).json({ error: 'هذا الملف ليس على نموذج «إيجار»، وتعذرت قراءته بالذكاء الاصطناعي. اكتب بيانات العقد يدوياً.' });
   }
 });
 
@@ -919,102 +915,6 @@ app.post('/api/contracts/scan-pdf', requireAuth, upload.single('pdf'), async (re
 function applyPropertyNameRule(extracted) {
   if (extracted && extracted.tenantName) extracted.propertyName = extracted.tenantName;
   return extracted;
-}
-
-// استخراج بيانات العقد من النص المستخرج من PDF
-function extractContractData(text) {
-  const result = {
-    propertyName: '',
-    tenantName: '',
-    tenantRepresentative: '',
-    tenantPhone: '',
-    startDate: '',
-    endDate: '',
-    totalValue: 0
-  };
-
-  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
-
-  for (const line of lines) {
-    const lower = line.toLowerCase();
-
-    // اسم العقار / العقار / الموضوع
-    if (/^(اسم العقار|العقار|الموضوع|العنوان|عقار)[\s:：\-]*/i.test(line)) {
-      result.propertyName = line.replace(/^(اسم العقار|العقار|الموضوع|العنوان|عقار)[\s:：\-]*/i, '').trim();
-    }
-
-    // اسم المستأجر
-    if (/^(اسم المستأجر|المستأجر|المستأجرون?)[\s:：\-]*/i.test(line)) {
-      result.tenantName = line.replace(/^(اسم المستأجر|المستأجر|المستأجرون?)[\s:：\-]*/i, '').trim();
-    }
-
-    // ممثل المستأجر
-    if (/^(اسم الممثل|ممثل المستأجر|الممثل)[\s:：\-]*/i.test(line)) {
-      result.tenantRepresentative = line.replace(/^(اسم الممثل|ممثل المستأجر|الممثل)[\s:：\-]*/i, '').trim();
-    }
-
-    // هاتف المستأجر
-    if (/^(هاتف المستأجر|جوال المستأجر|التليفون|الجوال|هاتف|موبايل)[\s:：\-]*/i.test(line)) {
-      let phone = line.replace(/^(هاتف المستأجر|جوال المستأجر|التليفون|الجوال|هاتف|موبايل)[\s:：\-]*/i, '').trim();
-      phone = phone.replace(/[^0-9+]/g, '');
-      if (phone.startsWith('+966')) phone = '0' + phone.slice(4);
-      else if (phone.startsWith('966') && phone.length > 3) phone = '0' + phone.slice(3);
-      if (!result.tenantPhone) result.tenantPhone = phone;
-    }
-
-    // تاريخ البداية
-    if (/^(تاريخ البداية|تاريخCommencement|بداية العقد|من تاريخ|من)[\s:：\-]*/i.test(line)) {
-      result.startDate = parseDate(line.replace(/^(تاريخ البداية|تاريخCommencement|بداية العقد|من تاريخ|من)[\s:：\-]*/i, '').trim());
-    }
-
-    // تاريخ النهاية
-    if (/^(تاريخ النهاية|نهاية العقد|إلى تاريخ|إلى|حتى)[\s:：\-]*/i.test(line)) {
-      result.endDate = parseDate(line.replace(/^(تاريخ النهاية|نهاية العقد|إلى تاريخ|إلى|حتى)[\s:：\-]*/i, '').trim());
-    }
-
-    // القيمة / المبلغ / الإيجار
-    if (/^(القيمة الإجمالية|المبلغ الإجمالي|قيمة العقد|الإيجار السنوي|المبلغ|القيمة|إجمالي|إيجار)[\s:：\-]*/i.test(line)) {
-      const num = line.replace(/^(القيمة الإجمالية|المبلغ الإجمالي|قيمة العقد|الإيجار السنوي|المبلغ|القيمة|إجمالي|إيجار)[\s:：\-]*/i, '').trim();
-      const parsed = parseFloat(num.replace(/[^\d.]/g, ''));
-      if (!isNaN(parsed) && parsed > 0) result.totalValue = parsed;
-    }
-  }
-
-  // محاولة استخراج التواريخ إذا لم يتم العثور عليها باليغة واضحة
-  if (!result.startDate || !result.endDate) {
-    const datePattern = /(\d{1,4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,4})/g;
-    const dates = [...text.matchAll(datePattern)].map(m => m[1]);
-    if (dates.length >= 2 && !result.startDate) result.startDate = parseDate(dates[0]);
-    if (dates.length >= 2 && !result.endDate) result.endDate = parseDate(dates[dates.length - 1]);
-  }
-
-  // محاولة استخراج القيمة إذا لم يتم العثور عليها
-  if (!result.totalValue) {
-    const moneyPattern = /(\d[\d,]*\.?\d*)\s*(ريال|ر\.س| SAR|USD|\$)/gi;
-    const moneyMatch = text.match(moneyPattern);
-    if (moneyMatch) {
-      const lastMatch = moneyMatch[moneyMatch.length - 1];
-      const parsed = parseFloat(lastMatch.replace(/[^\d.]/g, ''));
-      if (!isNaN(parsed) && parsed > 0) result.totalValue = parsed;
-    }
-  }
-
-  return result;
-}
-
-function parseDate(str) {
-  if (!str) return '';
-  str = str.trim();
-  // Try DD/MM/YYYY or DD-MM-YYYY
-  let match = str.match(/(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{4})/);
-  if (match) return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
-  // Try YYYY/MM/DD
-  match = str.match(/(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})/);
-  if (match) return `${match[1]}-${match[2].padStart(2, '0')}-${match[3].padStart(2, '0')}`;
-  // Try DD-MM-YY
-  match = str.match(/(\d{1,2})[\/\-\.](\d{1,2})[\/\-\.](\d{2})$/);
-  if (match) return `20${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
-  return str;
 }
 
 // --- المساعد الشخصي الذكي ---
