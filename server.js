@@ -159,10 +159,29 @@ async function getContractsFull(owner) {
       amount: p.amount || 0,
       paidAmount: p.paidAmount || 0,
       reminderSent: p.reminderSent || false,
+      receipts: cleanReceipts(p.receipts),
     })),
   }));
   list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return list;
+}
+
+// --- سجل السداد: كل مبلغ مستلم على الدفعة { id, date, amount, method, ref } ---
+const RECEIPT_METHODS = ['transfer', 'cash', 'ejar', 'check', 'other'];
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const receiptsTotal = (list) => round2(list.reduce((sum, r) => sum + r.amount, 0));
+
+function cleanReceipts(list) {
+  return Object.values(list || {})
+    .filter((r) => r && Number(r.amount) > 0)
+    .slice(0, 200)
+    .map((r) => ({
+      id: String(r.id || newId()).slice(0, 40),
+      date: /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : '',
+      amount: round2(r.amount),
+      method: RECEIPT_METHODS.includes(r.method) ? r.method : 'other',
+      ref: String(r.ref || '').slice(0, 100),
+    }));
 }
 
 function newId() {
@@ -414,6 +433,7 @@ async function insertContractFn(c, id, owner) {
       amount: p.amount || 0,
       paidAmount: p.paidAmount || 0,
       reminderSent: p.reminderSent || false,
+      receipts: cleanReceipts(p.receipts),
     })),
   });
 }
@@ -468,6 +488,7 @@ app.put('/api/contracts/:id', requireAuth, async (req, res) => {
     const cur = snap.val();
     if (!cur || cur.owner !== req.user) return res.status(404).json({ error: 'العقد غير موجود' });
 
+    const oldPayments = Object.values(cur.payments || {});
     await ref.set({
       owner: req.user,
       propertyName: c.propertyName || '',
@@ -481,15 +502,17 @@ app.put('/api/contracts/:id', requireAuth, async (req, res) => {
       hasTax: c.hasTax !== undefined ? !!c.hasTax : true,
       taxRate: c.taxRate || 15,
       paymentFrequency: c.paymentFrequency || 'custom',
-      createdAt: admin.database.ServerValue.TIMESTAMP,
+      createdAt: cur.createdAt || admin.database.ServerValue.TIMESTAMP,
       endReminderSent: cur.endReminderSent || false,
-      payments: (c.payments || []).map((p) => ({
+      payments: (c.payments || []).map((p, i) => ({
         label: p.label || '',
         date: p.date || '',
         status: p.status || 'unpaid',
         amount: p.amount || 0,
         paidAmount: p.paidAmount || 0,
         reminderSent: p.reminderSent || false,
+        // صفحة قديمة مفتوحة لا ترسل السجل، فيبقى المحفوظ كما هو
+        receipts: cleanReceipts(p.receipts === undefined && p.paidAmount > 0 ? (oldPayments[i] || {}).receipts : p.receipts),
       })),
     });
     res.json({ ok: true });
@@ -531,7 +554,11 @@ app.patch('/api/contracts/:id/payments/:index', requireAuth, async (req, res) =>
     if (!target) return res.status(404).json({ error: 'الدفعة غير موجودة' });
     const updated = { ...target };
     if (status !== undefined) updated.status = status;
-    if (paidAmount !== undefined) updated.paidAmount = Math.max(0, Number(paidAmount) || 0);
+    if (paidAmount !== undefined) {
+      updated.paidAmount = Math.max(0, Number(paidAmount) || 0);
+      // تقليل المدفوع عن مجموع السجل يعني إلغاء السداد، فيُمسح السجل معه
+      if (receiptsTotal(cleanReceipts(target.receipts)) > updated.paidAmount) updated.receipts = [];
+    }
     if (reminderSent !== undefined) updated.reminderSent = !!reminderSent;
     payments[Number(index)] = updated;
     await ref.update({ payments });
@@ -539,6 +566,61 @@ app.patch('/api/contracts/:id/payments/:index', requireAuth, async (req, res) =>
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'تعذر تحديث الدفعة' });
+  }
+});
+
+// يقرأ الدفعة ويطبّق عليها تعديلاً ثم يحفظها. يعيد { code, error } أو { payment }
+async function changePayment(req, change) {
+  const ref = contractsRef.child(req.params.id);
+  const c = (await ref.once('value')).val();
+  const payments = c && c.owner === req.user ? Object.values(c.payments || {}).map((p) => ({ ...p })) : [];
+  const payment = payments[Number(req.params.index)];
+  if (!payment) return { code: 404, error: 'الدفعة غير موجودة' };
+  payment.receipts = cleanReceipts(payment.receipts);
+  // الدفعات القديمة المسددة قد لا تحمل paidAmount
+  payment.paidAmount = payment.status === 'paid' ? round2(payment.amount) : round2(payment.paidAmount);
+  const error = change(payment);
+  if (error) return { code: 400, error };
+  payment.status = payment.paidAmount > 0 && payment.paidAmount >= round2(payment.amount) ? 'paid' : 'unpaid';
+  await ref.update({ payments });
+  return { payment };
+}
+
+// تسجيل مبلغ مستلم على دفعة
+app.post('/api/contracts/:id/payments/:index/receipts', requireAuth, async (req, res) => {
+  const amount = round2(req.body.amount);
+  const date = String(req.body.date || '');
+  if (!(amount > 0)) return res.status(400).json({ error: 'أدخل مبلغاً صحيحاً' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(new Date(date))) return res.status(400).json({ error: 'أدخل تاريخ السداد' });
+  try {
+    const result = await changePayment(req, (p) => {
+      const remaining = round2((p.amount || 0) - p.paidAmount);
+      if (amount > remaining) return 'المبلغ أكبر من المتبقي (' + remaining + ')';
+      p.receipts = p.receipts.concat(cleanReceipts([{ ...req.body, id: newId(), date, amount }]));
+      p.paidAmount = round2(p.paidAmount + amount);
+    });
+    if (result.error) return res.status(result.code).json({ error: result.error });
+    res.status(201).json(result.payment);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر تسجيل السداد' });
+  }
+});
+
+// حذف مبلغ مسجّل بالخطأ
+app.delete('/api/contracts/:id/payments/:index/receipts/:receiptId', requireAuth, async (req, res) => {
+  try {
+    const result = await changePayment(req, (p) => {
+      const receipt = p.receipts.find((r) => r.id === req.params.receiptId);
+      if (!receipt) return 'هذا السداد غير موجود، حدّث الصفحة';
+      p.receipts = p.receipts.filter((r) => r !== receipt);
+      p.paidAmount = Math.max(0, round2(p.paidAmount - receipt.amount));
+    });
+    if (result.error) return res.status(result.code).json({ error: result.error });
+    res.json(result.payment);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر حذف السداد' });
   }
 });
 

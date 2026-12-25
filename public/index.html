@@ -121,6 +121,39 @@ h1,h2,h3,.display{font-family:'Cairo',sans-serif;}
 .alert-card.muted{border-top-color:var(--gold);}
 .alert-card.muted .num{color:var(--gold);}
 
+.money-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px;}
+.money-card{
+  background:var(--surface);border:none;border-radius:14px;box-shadow:var(--shadow);padding:14px 16px;
+  border-inline-start:4px solid var(--gray);text-align:start;font-family:'Tajawal',sans-serif;color:var(--ink);
+}
+.money-card .k{font-size:13px;color:var(--ink-soft);font-weight:700;}
+.money-card .v{font-family:'Cairo',sans-serif;font-weight:800;font-size:21px;line-height:1.5;}
+.money-card .s{font-size:12px;color:var(--ink-soft);}
+.money-card.danger{border-inline-start-color:var(--danger);cursor:pointer;} .money-card.danger .v{color:var(--danger);}
+.money-card.danger:hover{background:var(--surface-alt);}
+.money-card.warning{border-inline-start-color:var(--warning);} .money-card.warning .v{color:var(--warning);}
+.money-card.late-high{border-inline-start-color:var(--danger);} .money-card.late-high .v{color:var(--danger);}
+.money-card.good{border-inline-start-color:var(--success);} .money-card.good .v{color:var(--success);}
+.money-card.info{border-inline-start-color:var(--primary);} .money-card.info .v{color:var(--primary);}
+.money-bar{height:6px;border-radius:4px;background:var(--gray-tint);margin:4px 0 5px;overflow:hidden;}
+.money-bar i{display:block;height:100%;background:var(--primary);border-radius:4px;}
+
+.page-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.page-head h2{margin:0;font-size:20px;}
+.page-head p{margin:4px 0 0;color:var(--ink-soft);font-size:13px;}
+.page-actions{display:flex;gap:8px;flex-wrap:wrap;}
+.table-wrap{overflow-x:auto;}
+.data-table{width:100%;border-collapse:collapse;font-size:13.5px;}
+.data-table th{text-align:start;color:var(--ink-soft);font-size:12px;padding:8px;border-bottom:1px solid var(--border);white-space:nowrap;}
+.data-table td{padding:9px 8px;border-bottom:1px solid var(--border);vertical-align:top;}
+.data-table tr:last-child td{border-bottom:none;}
+.data-table .num{font-weight:700;white-space:nowrap;}
+.late-tag{display:inline-block;border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--gold-tint);color:var(--gold);}
+.late-tag.high{background:var(--danger-tint);color:var(--danger);}
+
+.receipt-line{font-size:12px;color:var(--ink-soft);margin-top:3px;}
+.receipt-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;}
+
 .calendar-card{
   background:var(--surface);border-radius:16px;box-shadow:var(--shadow);
   padding:10px 12px;flex:1;min-width:0;position:relative;
@@ -273,24 +306,6 @@ html[data-theme="dark"] .cal-tooltip{background:#0D1211;border:1px solid var(--b
 .wa-btn:hover{filter:brightness(0.96);}
 html[data-theme="dark"] .wa-btn{background:#123525;color:#7FDC9F;border-color:#2E6B4A;}
 
-.pay-popup{
-  position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);
-  background:var(--surface);border:1px solid var(--border);border-radius:12px;
-  padding:10px;box-shadow:0 8px 30px rgba(0,0,0,0.18);z-index:20;min-width:160px;
-  display:none;
-}
-.pay-popup.show{display:flex;flex-direction:column;gap:6px;}
-.pay-popup-btn{
-  border:none;border-radius:8px;padding:8px 14px;font-size:12.5px;font-weight:700;
-  cursor:pointer;font-family:'Tajawal',sans-serif;text-align:right;
-  transition:opacity 0.15s;
-}
-.pay-popup-btn:hover{opacity:0.85;}
-.pay-popup-btn.opt-paid{background:var(--success-tint);color:var(--success);}
-.pay-popup-btn.opt-partial{background:var(--gold-tint);color:var(--gold);}
-.pay-popup-btn.opt-unpaid{background:var(--gray-tint);color:var(--ink-soft);}
-.pay-popup-btn.opt-confirm{background:var(--primary);color:#fff;margin-top:4px;}
-
 .tenant-info-section{
   background:var(--surface-alt);border-radius:12px;padding:16px 18px;margin-bottom:14px;
   border:1px solid var(--border);box-shadow:0 2px 8px rgba(0,0,0,0.06);
@@ -344,6 +359,15 @@ legend{font-size:12px;font-weight:700;color:var(--primary-dark);padding:0 6px;}
   .alerts-row{width:100%;flex-direction:row;gap:8px;}
   .alert-card{aspect-ratio:auto;flex:1;}
   .value-row{grid-template-columns:1fr;}
+  .money-row{grid-template-columns:1fr 1fr;gap:8px;}
+  .money-card{padding:11px 12px;}
+  .money-card .v{font-size:17px;}
+  .overdue-table thead{display:none;}
+  .overdue-table tr{display:grid;grid-template-columns:1fr auto;gap:6px 10px;padding:10px 0;border-bottom:1px solid var(--border);align-items:center;}
+  .overdue-table td{border:none;padding:0;}
+  .overdue-table td:nth-child(even){text-align:end;}
+  .overdue-table td:last-child{grid-column:1 / -1;}
+  .overdue-table td:last-child .btn{width:100%;justify-content:center;}
   .payments{grid-template-columns:1fr;}
   .field-row{grid-template-columns:1fr;}
 }
@@ -417,8 +441,7 @@ html[data-theme="dark"] .pdf-scan-section{background:linear-gradient(135deg, #14
   position:fixed;bottom:22px;left:22px;z-index:70;
   display:inline-flex;align-items:center;gap:9px;
   background:linear-gradient(135deg,var(--primary),var(--primary-dark));
-  color:#fff;border:none;border-radius:50px;padding:12px 20px 12px 18px;
-  font-family:'Cairo',sans-serif;font-weight:800;font-size:14.5px;cursor:pointer;
+  color:#fff;border:none;border-radius:50%;padding:8px;cursor:pointer;
   box-shadow:0 10px 30px rgba(15,110,92,0.35);
   transition:transform .15s ease, box-shadow .15s ease;
 }
@@ -511,8 +534,23 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
 .theme-toggle.on::after{transform:translateX(-24px);}
 
 @media(max-width:640px){
-  .assist-fab{bottom:16px;left:16px;padding:11px 16px;}
+  .assist-fab{bottom:16px;left:16px;}
   .assist-panel{left:16px;bottom:74px;width:calc(100vw - 32px);height:calc(100vh - 160px);}
+}
+
+@media print{
+  html,html[data-theme="dark"]{
+    --bg:#fff;--surface:#fff;--surface-alt:#fff;--ink:#000;--ink-soft:#333;--ink-faint:#555;--border:#bbb;
+    --primary-dark:#0A4F42;--primary-tint:#E3EFEA;--gold-tint:#F3ECD8;--gold:#7A5512;--danger:#A32E21;--success:#294e39;
+  }
+  body{padding:0;}
+  .topbar,.no-print,.assist-fab,.assist-panel,.modal-overlay{display:none !important;}
+  .card{box-shadow:none;border:none;padding:0;}
+  .data-table{font-size:12px;}
+  .data-table td,.data-table th{padding:6px;}
+  .data-table td:nth-child(-n+2){white-space:nowrap;}
+  .table-wrap{overflow:visible;}
+  .data-table tr{break-inside:avoid;}
 }
 </style>
 </head>
@@ -531,9 +569,11 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
     </div>
   </div>
 
+  <div class="money-row" id="moneyRow"></div>
+
   <div class="dashboard-row">
   <div class="alerts-row">
-    <div class="alert-card danger" id="alertOverdue" onclick="toggleAlertFilter('overdue')"><div><div class="num">0</div><div class="lbl">دفعات متأخرة</div></div></div>
+    <div class="alert-card danger" id="alertOverdue" onclick="navigateToOverdue()"><div><div class="num">0</div><div class="lbl">دفعات متأخرة</div></div></div>
     <div class="alert-card warning" id="alertDueSoon" onclick="toggleAlertFilter('due-soon')"><div><div class="num">0</div><div class="lbl">دفعات مستحقة قريبًا</div></div></div>
     <div class="alert-card info" id="alertEnding" onclick="toggleAlertFilter('ending')"><div><div class="num">0</div><div class="lbl">عقود تقترب من الانتهاء</div></div></div>
     <div class="alert-card muted" id="alertUnsent" onclick="toggleAlertFilter('unsent')"><div><div class="num">0</div><div class="lbl">تذكيرات غير مرسلة</div></div></div>
@@ -558,7 +598,7 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
   </div>
 
   <div class="filters">
-    <input type="text" id="searchInput" placeholder="ابحث باسم العقار...">
+    <input type="text" id="searchInput" placeholder="ابحث باسم العقار أو المستأجر أو الجوال...">
     <select id="statusFilter">
       <option value="all">كل الحالات</option>
       <option value="active">نشط</option>
@@ -572,9 +612,8 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
 </div>
 
 <!-- المساعد الشخصي الذكي -->
-<button class="assist-fab" id="assistFab" onclick="toggleAssistant()" title="المساعد الذكي">
-  <span class="fab-icon"><img src="doraemon.png" alt="عبقور"></span>
-  <span>المساعد الذكي</span>
+<button class="assist-fab" id="assistFab" onclick="toggleAssistant()" title="المساعد الذكي" aria-label="المساعد الذكي">
+  <span class="fab-icon"><img src="doraemon.png" alt=""></span>
 </button>
 <div class="assist-panel" id="assistPanel">
   <div class="assist-head">
@@ -753,6 +792,30 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
   </div>
 </div>
 
+<div class="modal-overlay" id="receiptModalOverlay">
+  <div class="modal" style="max-width:440px;">
+    <h2>💵 تسجيل سداد</h2>
+    <p class="pdf-scan-hint" id="receiptInfo"></p>
+    <form id="receiptForm">
+      <div class="field-row">
+        <div class="field"><label for="receiptAmount">المبلغ المستلم</label><input type="number" id="receiptAmount" min="0.01" step="0.01" required></div>
+        <div class="field"><label for="receiptDate">تاريخ السداد</label><input type="date" id="receiptDate" required></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="receiptMethod">طريقة السداد</label><select id="receiptMethod"></select></div>
+        <div class="field"><label for="receiptRef">رقم الحوالة أو المرجع (اختياري)</label><input type="text" id="receiptRef" maxlength="100" autocomplete="off"></div>
+      </div>
+    </form>
+    <div id="receiptError" class="login-error" style="display:none;"></div>
+    <div id="receiptList"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-danger-ghost" id="receiptClearBtn">إلغاء كل السداد</button>
+      <button type="button" class="btn btn-ghost" id="receiptCloseBtn">إغلاق</button>
+      <button type="submit" form="receiptForm" class="btn btn-primary" id="receiptSaveBtn">تسجيل</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="settingsModalOverlay">
   <div class="modal" style="max-width:420px;">
     <h2>الإعدادات</h2>
@@ -926,7 +989,8 @@ function finalizePayment(p, label){
     status: isPaid ? 'paid' : 'unpaid',
     amount,
     paidAmount: isPaid ? amount : partial,
-    reminderSent: !!p.reminderSent
+    reminderSent: !!p.reminderSent,
+    receipts: isPaid || partial > 0 ? (p.receipts || []) : []
   };
 }
 
@@ -1115,9 +1179,7 @@ async function showLogin(){
   document.getElementById('loginModalOverlay').classList.add('open');
   document.getElementById('assistFab').style.display = 'none';
   document.getElementById('assistPanel').classList.remove('open');
-  document.querySelector('.alerts-row').style.display = 'none';
-  document.querySelector('.filters').style.display = 'none';
-  document.getElementById('calendarCard').style.display = 'none';
+  showHomeWidgets(false);
   document.getElementById('cardsContainer').innerHTML = '';
   document.getElementById('accountsBtn').style.display = 'none';
   try{
@@ -1315,6 +1377,69 @@ function paymentUrgency(payment){
   return 'upcoming';
 }
 
+// --- المبالغ ---
+const round2 = n => Math.round((Number(n) || 0) * 100) / 100;
+function paidOf(p){ return p.status === 'paid' ? round2(p.amount) : Math.min(round2(p.amount), round2(p.paidAmount)); }
+function remainingOf(p){ return round2((p.amount || 0) - paidOf(p)); }
+function daysUntil(p){ return diffDays(todayStr(), new Date(p.date)); } // سالب = متأخرة، و NaN إذا لا يوجد تاريخ
+function isOverdue(p){ return remainingOf(p) > 0 && daysUntil(p) < 0; }
+function sumOf(list, fn){ return round2(list.reduce((t, x) => t + fn(x), 0)); }
+
+// العقود التي عليها مبالغ متأخرة، الأقدم تأخيراً أولاً. تشمل المنتهية لأن مبالغها ما زالت مستحقة، ولا تشمل الملغية
+function overdueContracts(){
+  return contracts.filter(c => !c.cancelled).map(c => {
+    const items = (c.payments || []).map((p, idx) => ({ p, idx, late: -daysUntil(p) })).filter(x => isOverdue(x.p))
+      .sort((a, b) => b.late - a.late);
+    return { c, items, total: sumOf(items, x => remainingOf(x.p)), late: items.length ? items[0].late : 0 };
+  }).filter(g => g.items.length).sort((a, b) => b.late - a.late);
+}
+
+function renderMoneyRow(){
+  const now = new Date();
+  const payments = contracts.filter(c => !c.cancelled).flatMap(c => c.payments || []);
+  const overdue = payments.filter(isOverdue);
+  const next30 = payments.filter(p => remainingOf(p) > 0 && daysUntil(p) >= 0 && daysUntil(p) <= 30);
+  const month = payments.filter(p => { const d = new Date(p.date); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); });
+  const due = payments.filter(p => daysUntil(p) <= 0);
+  const monthDue = sumOf(month, p => p.amount || 0), monthPaid = sumOf(month, paidOf);
+  const dueTotal = sumOf(due, p => p.amount || 0);
+  const rate = dueTotal > 0 ? Math.floor(sumOf(due, paidOf) / dueTotal * 100) : null;
+  document.getElementById('moneyRow').innerHTML = `
+    <button type="button" class="money-card danger" onclick="navigateToOverdue()">
+      <div class="k">المتأخر</div><div class="v">${fmtMoney(sumOf(overdue, remainingOf))}</div>
+      <div class="s">${overdue.length ? overdue.length + ' دفعات · عرض التفاصيل' : 'لا توجد متأخرات'}</div>
+    </button>
+    <div class="money-card warning">
+      <div class="k">القادم خلال 30 يوماً</div><div class="v">${fmtMoney(sumOf(next30, remainingOf))}</div>
+      <div class="s">عدد الدفعات: ${next30.length}</div>
+    </div>
+    <div class="money-card good">
+      <div class="k">المحصّل من مستحقات ${CAL_MONTH_NAMES[now.getMonth()]}</div><div class="v">${fmtMoney(monthPaid)}</div>
+      <div class="s">من أصل ${fmtMoney(monthDue)}</div>
+    </div>
+    <div class="money-card info">
+      <div class="k">نسبة التحصيل</div><div class="v">${rate === null ? '—' : rate + '%'}</div>
+      <div class="money-bar"><i style="width:${rate || 0}%"></i></div>
+      <div class="s">من كل ما استحق حتى اليوم</div>
+    </div>`;
+}
+
+// --- البحث: يتجاهل اختلاف الهمزات والتاء المربوطة والأرقام العربية ---
+function normText(v){
+  return String(v || '').toLowerCase()
+    .replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+}
+function matchesSearch(c, search){
+  const q = normText(search);
+  if(!q) return true;
+  if(normText(c.propertyName).includes(q) || normText(c.tenantName).includes(q)) return true;
+  const digits = /^[\d\s+()-]+$/.test(q) ? q.replace(/\D/g, '') : '';
+  if(!digits) return false;
+  const phone = normText(c.tenantPhone).replace(/\D/g, '');
+  return phone.includes(digits) || waPhone(phone).includes(digits.replace(/^00/, ''));
+}
+
 function computeTax(total, hasTax, rate){
   if(!hasTax || !rate) return { net: total, tax: 0 };
   const net = total / (1 + rate/100);
@@ -1402,7 +1527,7 @@ function sendEndWa(ev, cid, url){
 }
 
 function hasOverduePayment(c){
-  return (c.payments || []).some(p => p.status !== 'paid' && paymentUrgency(p) === 'overdue');
+  return (c.payments || []).some(isOverdue);
 }
 
 function renderProgressBar(c){
@@ -1421,6 +1546,7 @@ function renderProgressBar(c){
 }
 
 function navigateToList(){ location.hash = ''; render(); }
+function navigateToOverdue(){ location.hash = '#overdue'; render(); }
 function navigateToContract(id){ location.hash = '#/contract/' + id; render(); }
 
 let activeAlertFilter = null;
@@ -1433,7 +1559,7 @@ function toggleAlertFilter(type){
   }
   document.querySelectorAll('.alert-card').forEach(el=>el.classList.remove('active-filter'));
   if(activeAlertFilter){
-    const map = { 'overdue':'alertOverdue', 'due-soon':'alertDueSoon', 'ending':'alertEnding', 'unsent':'alertUnsent' };
+    const map = { 'due-soon':'alertDueSoon', 'ending':'alertEnding', 'unsent':'alertUnsent' };
     document.getElementById(map[activeAlertFilter]).classList.add('active-filter');
   }
   renderList();
@@ -1442,8 +1568,15 @@ function toggleAlertFilter(type){
 function render(){
   const match = location.hash.match(/^#\/contract\/(.+)$/);
   if(match){ renderDetail(match[1]); }
+  else if(location.hash.startsWith('#/statement/')){ renderStatement(location.hash.slice('#/statement/'.length)); }
+  else if(location.hash === '#overdue'){ renderOverdue(); }
   else if(location.hash === '#archive'){ renderArchive(); }
   else{ renderList(); }
+}
+
+// أجزاء الصفحة الرئيسية: المبالغ والتنبيهات والتقويم والبحث
+function showHomeWidgets(show){
+  ['#moneyRow', '.dashboard-row', '.filters'].forEach(sel => { document.querySelector(sel).style.display = show ? '' : 'none'; });
 }
 
 // العقد الأرشيفي: منتهي المدة أو ملغى — يظهر في الأرشيف فقط
@@ -1482,22 +1615,21 @@ function contractCardHtml(c){
 }
 
 function renderList(){
-  document.querySelector('.alerts-row').style.display = '';
-  document.querySelector('.filters').style.display = '';
-  document.getElementById('calendarCard').style.display = '';
+  showHomeWidgets(true);
+  renderMoneyRow();
   renderCalendar();
 
-  const search = document.getElementById('searchInput').value.trim().toLowerCase();
+  const search = document.getElementById('searchInput').value;
   const statusFilterVal = document.getElementById('statusFilter').value;
 
   const activeContracts = contracts.filter(c => !isArchived(c));
 
-  let overdueCount = 0, dueSoonCount = 0, endingCount = 0, unsentCount = 0;
+  const overdueCount = overdueContracts().reduce((n, g) => n + g.items.length, 0);
+  let dueSoonCount = 0, endingCount = 0, unsentCount = 0;
   activeContracts.forEach(c=>{
     const st = getStatus(c);
     c.payments.forEach(p=>{
       const u = paymentUrgency(p);
-      if(u === 'overdue') overdueCount++;
       if(u === 'due-soon') dueSoonCount++;
       if(showPaymentWaBtn(c, p)) unsentCount++;
     });
@@ -1513,13 +1645,9 @@ function renderList(){
   document.querySelector('#alertUnsent .num').textContent = unsentCount;
 
   let filtered = activeContracts.filter(c=>{
-    const matchesSearch = !search || c.propertyName.toLowerCase().includes(search);
     const matchesStatus = statusFilterVal === 'all' || getStatus(c) === statusFilterVal;
-    if(!matchesSearch || !matchesStatus) return false;
+    if(!matchesSearch(c, search) || !matchesStatus) return false;
     if(!activeAlertFilter) return true;
-    if(activeAlertFilter === 'overdue'){
-      return c.payments.some(p=>paymentUrgency(p)==='overdue');
-    }
     if(activeAlertFilter === 'due-soon'){
       return c.payments.some(p=>paymentUrgency(p)==='due-soon');
     }
@@ -1554,9 +1682,7 @@ function renderList(){
 }
 
 function renderArchive(){
-  document.querySelector('.alerts-row').style.display = 'none';
-  document.querySelector('.filters').style.display = 'none';
-  document.getElementById('calendarCard').style.display = 'none';
+  showHomeWidgets(false);
 
   const archived = contracts.filter(isArchived);
   cardsContainer.innerHTML = `
@@ -1570,6 +1696,170 @@ function renderArchive(){
     ${archived.length === 0
       ? `<div class="empty"><div class="icon">📭</div><h3>لا توجد عقود في الأرشيف</h3><p>العقود المنتهية أو الملغية ستظهر هنا</p></div>`
       : archived.map(contractCardHtml).join('')}`;
+}
+
+// --- صفحة المتأخرات ---
+const LATE_BUCKETS = [['1 إلى 30 يوماً', 1, 30], ['31 إلى 60 يوماً', 31, 60], ['61 إلى 90 يوماً', 61, 90], ['أكثر من 90 يوماً', 91, Infinity]];
+
+function overdueWhatsMsg(g){
+  return 'عزيزي المستأجر،\n\nنذكّركم بالمبالغ المتأخرة لإيجار "' + (g.c.propertyName || 'العقار') + '":\n\n'
+    + g.items.map(x => '- ' + (x.p.label || 'دفعة') + '، استحقت ' + fmtDate(x.p.date) + ': ' + fmtMoney(remainingOf(x.p))).join('\n')
+    + '\n\nالإجمالي: ' + fmtMoney(g.total) + '\n\nنأمل السداد في أقرب وقت، وشكراً لكم.';
+}
+
+function renderOverdue(){
+  showHomeWidgets(false);
+  const groups = overdueContracts();
+  const items = groups.flatMap(g => g.items);
+  cardsContainer.innerHTML = `
+    <div class="page-head">
+      <div><h2>المتأخرات</h2><p>الإجمالي ${fmtMoney(sumOf(groups, g => g.total))} على ${groups.length} من العقود، والأقدم تأخيراً أولاً</p></div>
+      <button class="btn btn-ghost btn-sm" onclick="navigateToList()">→ رجوع للرئيسية</button>
+    </div>
+    ${groups.length === 0 ? '<div class="empty"><div class="icon">✅</div><h3>لا توجد متأخرات</h3><p>كل الدفعات المستحقة مسددة</p></div>' : `
+    <div class="money-row" style="margin:0;">
+      ${LATE_BUCKETS.map(([label, from, to]) => {
+        const list = items.filter(x => x.late >= from && x.late <= to);
+        return `<div class="money-card ${list.length ? (from > 60 ? 'late-high' : 'warning') : ''}"><div class="k">${label}</div><div class="v">${fmtMoney(sumOf(list, x => remainingOf(x.p)))}</div><div class="s">عدد الدفعات: ${list.length}</div></div>`;
+      }).join('')}
+    </div>
+    ${groups.map(g => `
+    <div class="card" style="border-inline-start-color:var(--danger);">
+      <div class="card-head">
+        <div>
+          <p class="prop-name">${escapeHtml(g.c.tenantName || g.c.propertyName)}</p>
+          <p class="prop-dates">${escapeHtml(g.c.propertyName)}${g.c.tenantPhone ? ' · <bdi dir="ltr">' + escapeHtml(g.c.tenantPhone) + '</bdi>' : ''}${getStatus(g.c) === 'expired' ? ' · عقد منتهي' : ''}</p>
+        </div>
+        <div style="font-family:'Cairo',sans-serif;font-weight:800;font-size:18px;color:var(--danger);">${fmtMoney(g.total)}</div>
+      </div>
+      <div class="table-wrap"><table class="data-table overdue-table">
+        <thead><tr><th>الدفعة</th><th>الاستحقاق</th><th>التأخير</th><th>المتبقي</th><th></th></tr></thead>
+        <tbody>${g.items.map(x => `<tr>
+          <td>${escapeHtml(x.p.label)}</td><td>${fmtDate(x.p.date)}</td>
+          <td><span class="late-tag ${x.late > 60 ? 'high' : ''}">${x.late} يوم</span></td>
+          <td class="num">${fmtMoney(remainingOf(x.p))}</td>
+          <td><button class="btn btn-ghost btn-sm" onclick="openReceiptModal('${g.c.id}', ${x.idx})">تسجيل سداد</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div>
+      <div class="card-actions">
+        <button class="btn btn-ghost btn-sm" onclick="navigateToStatement('${g.c.id}')">كشف الحساب</button>
+        <button class="btn btn-ghost btn-sm" onclick="navigateToContract('${g.c.id}')">فتح العقد</button>
+        ${g.c.tenantPhone ? `<a class="wa-btn" target="_blank" rel="noopener" href="${waUrl(g.c.tenantPhone, overdueWhatsMsg(g))}">تذكير واتساب</a>` : '<span class="prop-dates" style="align-self:center;">لا يوجد رقم جوال</span>'}
+      </div>
+    </div>`).join('')}`}`;
+}
+
+// --- كشف حساب المستأجر: كل عقوده غير الملغية، مع العقد المفتوح نفسه ---
+function navigateToStatement(id){ location.hash = '#/statement/' + id; render(); }
+
+function statementContracts(c){
+  const key = x => normText(x.tenantName) + '|' + waPhone(normText(x.tenantPhone));
+  const list = contracts.filter(x => x.id === c.id || (c.tenantName && !x.cancelled && key(x) === key(c)));
+  return list.sort((a, b) => new Date(a.startDate) - new Date(b.startDate));
+}
+
+function receiptText(r){
+  return [r.date ? fmtDate(r.date) : '', fmtMoney(r.amount), RECEIPT_METHODS[r.method] || '', r.ref ? 'مرجع ' + r.ref : ''].filter(Boolean).join(' · ');
+}
+// ما سُدد قبل وجود السجل يظهر كمبلغ بدون تاريخ
+function receiptLines(p){
+  const list = p.receipts || [];
+  const untracked = round2(paidOf(p) - sumOf(list, r => r.amount));
+  return list.map(receiptText).concat(untracked > 0 ? [fmtMoney(untracked) + ' · بدون تاريخ مسجّل'] : []);
+}
+function paymentStateText(p){
+  if(remainingOf(p) <= 0) return 'مدفوعة';
+  return (isOverdue(p) ? 'متأخرة' : 'غير مستحقة بعد') + (paidOf(p) > 0 ? ' (مدفوع جزء منها)' : '');
+}
+
+function statementTotals(list){
+  const payments = list.flatMap(c => c.payments || []);
+  return {
+    total: sumOf(payments, p => p.amount || 0),
+    paid: sumOf(payments, paidOf),
+    overdue: sumOf(payments.filter(isOverdue), remainingOf),
+    remaining: sumOf(payments, remainingOf)
+  };
+}
+
+function renderStatement(id){
+  showHomeWidgets(false);
+  const c = contracts.find(x => x.id === id);
+  if(!c){ renderDetail(id); return; }
+  const list = statementContracts(c);
+  const t = statementTotals(list);
+  cardsContainer.innerHTML = `
+    <div class="page-head no-print">
+      <button class="btn btn-ghost btn-sm" onclick="navigateToContract('${c.id}')">→ رجوع للعقد</button>
+      <div class="page-actions">
+        <button class="btn btn-ghost btn-sm" onclick="downloadStatement('${c.id}')">تنزيل Excel</button>
+        <button class="btn btn-primary btn-sm" onclick="printStatement('${c.id}')">طباعة أو حفظ PDF</button>
+      </div>
+    </div>
+    <div class="card" style="border-inline-start-width:0;">
+      <div class="page-head" style="margin-bottom:14px;">
+        <div><h2>كشف حساب: ${escapeHtml(c.tenantName || c.propertyName)}</h2>
+        <p>${c.tenantPhone ? 'الجوال: <bdi dir="ltr">' + escapeHtml(c.tenantPhone) + '</bdi> · ' : ''}حتى تاريخ ${fmtDate(todayIso())}</p></div>
+      </div>
+      <div class="value-row" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr));">
+        <div class="value-box total"><div class="k">إجمالي العقود</div><div class="v">${fmtMoney(t.total)}</div></div>
+        <div class="value-box"><div class="k">المدفوع</div><div class="v">${fmtMoney(t.paid)}</div></div>
+        <div class="value-box"><div class="k">المتأخر الآن</div><div class="v" style="color:var(--danger);">${fmtMoney(t.overdue)}</div></div>
+        <div class="value-box"><div class="k">المتبقي كله</div><div class="v">${fmtMoney(t.remaining)}</div></div>
+      </div>
+      ${list.map(x => `
+      <h3 style="margin:18px 0 2px;font-size:16px;">${escapeHtml(x.propertyName)}</h3>
+      <p class="prop-dates" style="margin:0 0 6px;">${fmtDate(x.startDate)} — ${fmtDate(x.endDate)} · ${statusLabel[getStatus(x)]}</p>
+      <div class="table-wrap"><table class="data-table">
+        <thead><tr><th>الدفعة</th><th>الاستحقاق</th><th>المبلغ</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th>تفاصيل السداد</th></tr></thead>
+        <tbody>${(x.payments || []).map(p => `<tr>
+          <td>${escapeHtml(p.label)}</td><td>${fmtDate(p.date)}</td><td class="num">${fmtMoney(p.amount || 0)}</td>
+          <td class="num">${fmtMoney(paidOf(p))}</td><td class="num">${fmtMoney(remainingOf(p))}</td><td>${paymentStateText(p)}</td>
+          <td>${receiptLines(p).map(escapeHtml).join('<br>') || '—'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`).join('')}
+      <p class="prop-dates" style="margin-top:14px;">كشف للمتابعة حسب البيانات المسجلة، وليس سند قبض رسمياً.</p>
+    </div>`;
+}
+
+function statementFileName(c){
+  return 'كشف حساب - ' + (c.tenantName || c.propertyName || 'مستأجر').replace(/[\\/:*?"<>|]/g, ' ').trim() + ' - ' + todayIso();
+}
+// اسم ملف PDF يؤخذ من عنوان الصفحة
+function printStatement(id){
+  const c = contracts.find(x => x.id === id);
+  if(!c) return;
+  const title = document.title;
+  document.title = statementFileName(c);
+  window.addEventListener('afterprint', () => { document.title = title; }, { once: true });
+  window.print();
+}
+function csvCell(v){
+  if(typeof v === 'number') return String(v);
+  let t = String(v === undefined || v === null ? '' : v);
+  if(/^[=+\-@\t\r]/.test(t)) t = "'" + t; // حتى لا يعامله Excel كمعادلة
+  return '"' + t.replace(/"/g, '""') + '"';
+}
+function statementCsv(c){
+  const list = statementContracts(c);
+  const t = statementTotals(list);
+  const rows = [
+    ['كشف حساب', c.tenantName || c.propertyName], ['حتى تاريخ', todayIso()],
+    ['إجمالي العقود', t.total], ['المدفوع', t.paid], ['المتأخر الآن', t.overdue], ['المتبقي كله', t.remaining], [],
+    ['العقار', 'الدفعة', 'الاستحقاق', 'المبلغ', 'المدفوع', 'المتبقي', 'الحالة', 'تفاصيل السداد']
+  ];
+  list.forEach(x => (x.payments || []).forEach(p => rows.push(
+    [x.propertyName, p.label, p.date, round2(p.amount), paidOf(p), remainingOf(p), paymentStateText(p), receiptLines(p).join(' | ')])));
+  return '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+function downloadStatement(id){
+  const c = contracts.find(x => x.id === id);
+  if(!c) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([statementCsv(c)], { type: 'text/csv;charset=utf-8' }));
+  a.download = statementFileName(c) + '.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
 // تقويم الشهر الحالي مع أيام الاستحقاق والانتهاء
@@ -1663,9 +1953,7 @@ function renderCalendar(){
 }
 
 function renderDetail(id){
-  document.querySelector('.alerts-row').style.display = 'none';
-  document.querySelector('.filters').style.display = 'none';
-  document.getElementById('calendarCard').style.display = 'none';
+  showHomeWidgets(false);
 
   const c = contracts.find(x=>x.id===id);
   if(!c){
@@ -1708,22 +1996,12 @@ function renderDetail(id){
       <div class="payments">
         ${c.payments.map((p,idx)=>`
           <div class="payment" style="position:relative;">
-            <div><div class="p-label">${escapeHtml(p.label)}</div><div class="p-date">${fmtDate(p.date)}</div><div class="p-date" style="color:var(--gold);">${fmtMoney(p.amount || 0)}</div>${(p.paidAmount>0 && p.status!=='paid') ? `<div class="p-date" style="color:var(--gold);font-size:11px;">مدفوع ${fmtMoney(p.paidAmount)} من ${fmtMoney(p.amount)} (${Math.min(100,Math.round(p.paidAmount/p.amount*100))}%)</div>` : ''}</div>
+            <div><div class="p-label">${escapeHtml(p.label)}</div><div class="p-date">${fmtDate(p.date)}</div><div class="p-date" style="color:var(--gold);">${fmtMoney(p.amount || 0)}</div>${(p.paidAmount>0 && p.status!=='paid') ? `<div class="p-date" style="color:var(--gold);font-size:11px;">مدفوع ${fmtMoney(p.paidAmount)} من ${fmtMoney(p.amount)} (${Math.min(100,Math.round(p.paidAmount/p.amount*100))}%)</div>` : ''}${(p.receipts||[]).map(r => `<div class="receipt-line">${escapeHtml(receiptText(r))}</div>`).join('')}</div>
             <div style="display:flex;flex-direction:column;align-items:stretch;gap:6px;">
-              <button class="pay-toggle ${payToggleClass(p)}" onclick="showPaymentStatusMenu('${c.id}', ${idx}, this)">
+              <button class="pay-toggle ${payToggleClass(p)}" onclick="openReceiptModal('${c.id}', ${idx})">
                 ${p.status === 'paid' ? '✓ مدفوعة' : (p.paidAmount>0 ? 'مدفوعة جزئياً (' + Math.min(100,Math.round(p.paidAmount/p.amount*100)) + '%)' : (paymentUrgency(p)==='overdue' ? 'متأخرة' : (paymentUrgency(p)==='due-soon' ? 'مستحقة قريبًا' : 'غير مدفوعة')))}
               </button>
               ${showPaymentWaBtn(c, p) ? `<a class="wa-btn" target="_blank" href="${waUrl(c.tenantPhone, paymentWhatsMsg(c, p))}" onclick="sendPaymentWa(event,'${c.id}',${idx},this.href)">تذكير واتساب</a>` : ''}
-            </div>
-            <div class="pay-popup" id="payPopup-${c.id}-${idx}">
-              <button class="pay-popup-btn opt-partial" onclick="selectPaymentStatus('${c.id}', ${idx}, 'partial')">${p.paidAmount>0?'✓ ':''}سداد جزئي</button>
-              <button class="pay-popup-btn opt-paid" onclick="selectPaymentStatus('${c.id}', ${idx}, 'paid')">${p.status==='paid'?'✓ ':''}مدفوعة</button>
-              <button class="pay-popup-btn opt-unpaid" onclick="selectPaymentStatus('${c.id}', ${idx}, 'unpaid')">${p.status==='unpaid' && !p.paidAmount?'✓ ':''}غير مدفوعة</button>
-              <div class="pay-partial-wrap" style="display:none;padding:4px 2px;">
-                <label style="font-size:11.5px;color:var(--ink-soft);">المبلغ المدفوع</label>
-                <input type="number" id="payPartial-${c.id}-${idx}" value="${p.paidAmount || p.amount || ''}" min="0" step="0.01" style="width:100%;margin-top:4px;padding:6px;border:1px solid var(--border,#ddd);border-radius:8px;font-family:'Cairo',sans-serif;">
-              </div>
-              <button class="pay-popup-btn opt-confirm" onclick="confirmPaymentStatus('${c.id}', ${idx})">تم</button>
             </div>
           </div>`).join('')}
       </div>
@@ -1734,6 +2012,7 @@ function renderDetail(id){
       </div>
       <div class="card-actions">
         <button class="btn btn-sm btn-danger-ghost" onclick="deleteContract('${c.id}')">حذف</button>
+        <button class="btn btn-sm btn-ghost" onclick="navigateToStatement('${c.id}')">كشف الحساب</button>
         ${arch
           ? `<button class="btn btn-sm btn-primary" onclick="openRenewModal('${c.id}')">🔄 تجديد</button>`
           : `<button class="btn btn-sm btn-ghost" onclick="openEditModal('${c.id}')">تعديل</button>`}
@@ -1741,68 +2020,95 @@ function renderDetail(id){
     </div>`;
 }
 
-let _selectedPayStatus = {};
-
 const WA_ONE_TIME_SEND = false; // ⬅ ضع true لإعادة تفعيل "إرسال لمرة واحدة"
 
-function showPaymentStatusMenu(id, idx, btn){
-  document.querySelectorAll('.pay-popup.show').forEach(p=>p.classList.remove('show'));
-  const popup = document.getElementById('payPopup-'+id+'-'+idx);
-  if(!popup) return;
-  const p = contracts.find(x=>x.id===id).payments[idx];
-  _selectedPayStatus[id+'-'+idx] = p.status === 'paid' ? 'paid' : (p.paidAmount>0 ? 'partial' : p.status);
-  popup.querySelectorAll('.pay-popup-btn').forEach(b=>{
-    b.style.outline = 'none';
+// --- نافذة تسجيل السداد ---
+const RECEIPT_METHODS = { transfer: 'تحويل بنكي', cash: 'نقداً', ejar: 'منصة إيجار', check: 'شيك', other: 'أخرى' };
+document.getElementById('receiptMethod').innerHTML = Object.entries(RECEIPT_METHODS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+let receiptCtx = null; // { id, idx }
+
+function todayIso(){ const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); }
+function receiptPayment(){
+  const c = receiptCtx && contracts.find(x => x.id === receiptCtx.id);
+  return c ? c.payments[receiptCtx.idx] : null;
+}
+function showReceiptError(msg){
+  const el = document.getElementById('receiptError');
+  el.textContent = msg; el.style.display = msg ? 'block' : 'none';
+}
+
+function openReceiptModal(id, idx){
+  receiptCtx = { id, idx };
+  if(!receiptPayment()) return;
+  document.getElementById('receiptForm').reset();
+  document.getElementById('receiptDate').value = todayIso();
+  showReceiptError('');
+  renderReceiptModal();
+  document.getElementById('receiptModalOverlay').classList.add('open');
+}
+function closeReceiptModal(){ document.getElementById('receiptModalOverlay').classList.remove('open'); }
+
+function renderReceiptModal(){
+  const c = contracts.find(x => x.id === receiptCtx.id), p = receiptPayment();
+  const remaining = remainingOf(p), list = p.receipts || [];
+  const untracked = round2(paidOf(p) - sumOf(list, r => r.amount));
+  document.getElementById('receiptInfo').textContent =
+    `${c.propertyName} · ${p.label} · المبلغ ${fmtMoney(p.amount || 0)} · المتبقي ${fmtMoney(remaining)}`;
+  document.getElementById('receiptForm').style.display = remaining > 0 ? '' : 'none';
+  document.getElementById('receiptSaveBtn').style.display = remaining > 0 ? '' : 'none';
+  document.getElementById('receiptClearBtn').style.display = paidOf(p) > 0 ? '' : 'none';
+  document.getElementById('receiptAmount').value = remaining || '';
+  document.getElementById('receiptAmount').max = remaining;
+  document.getElementById('receiptList').innerHTML = (list.length || untracked > 0 ? '<h3 style="font-size:14px;margin:6px 0 0;">السداد المسجّل</h3>' : '')
+    + list.map(r => `<div class="receipt-item"><span>${escapeHtml(receiptText(r))}</span><button type="button" class="btn btn-danger-ghost btn-sm" onclick="deleteReceipt('${escapeHtml(r.id)}')">حذف</button></div>`).join('')
+    + (untracked > 0 ? `<div class="receipt-item"><span>${fmtMoney(untracked)} · بدون تاريخ مسجّل</span></div>` : '');
+}
+
+// يرسل تعديل السداد ثم يحدّث الدفعة من رد الخادم. الزر يتعطل حتى لا يُسجَّل المبلغ مرتين
+let receiptBusy = false;
+async function sendReceiptChange(path, method, body){
+  if(receiptBusy) return false;
+  receiptBusy = true;
+  const saveBtn = document.getElementById('receiptSaveBtn');
+  saveBtn.disabled = true;
+  showReceiptError('');
+  const { id, idx } = receiptCtx;
+  try{
+    const updated = await apiSend(`/api/contracts/${id}/payments/${idx}${path}`, method, body);
+    const c = contracts.find(x => x.id === id);
+    if(c) c.payments[idx] = updated.amount === undefined ? { ...c.payments[idx], ...body, receipts: [] } : { ...updated, receipts: updated.receipts || [] };
+    render();
+    return true;
+  }catch(e){
+    if(e.message === 'unauthorized'){ closeReceiptModal(); return false; }
+    showReceiptError(e.message === 'request failed' ? 'تعذر الحفظ، تحقق من الاتصال بالخادم' : e.message);
+    return false;
+  }finally{
+    receiptBusy = false;
+    saveBtn.disabled = false;
+  }
+}
+
+document.getElementById('receiptForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const ok = await sendReceiptChange('/receipts', 'POST', {
+    amount: parseFloat(document.getElementById('receiptAmount').value),
+    date: document.getElementById('receiptDate').value,
+    method: document.getElementById('receiptMethod').value,
+    ref: document.getElementById('receiptRef').value.trim()
   });
-  const current = _selectedPayStatus[id+'-'+idx];
-  const sel = current==='paid' ? '.opt-paid' : (current==='partial' ? '.opt-partial' : '.opt-unpaid');
-  const highlight = popup.querySelector(sel);
-  if(highlight) highlight.style.outline = '2px solid var(--primary)';
-  const wrap = popup.querySelector('.pay-partial-wrap');
-  if(wrap) wrap.style.display = (current==='partial') ? 'block' : 'none';
-  popup.classList.add('show');
-}
-
-function selectPaymentStatus(id, idx, status){
-  _selectedPayStatus[id+'-'+idx] = status;
-  const popup = document.getElementById('payPopup-'+id+'-'+idx);
-  if(!popup) return;
-  popup.querySelectorAll('.pay-popup-btn').forEach(b=>b.style.outline='none');
-  const sel = status==='paid' ? '.opt-paid' : (status==='partial' ? '.opt-partial' : '.opt-unpaid');
-  const btn = popup.querySelector(sel);
-  if(btn) btn.style.outline = '2px solid var(--primary)';
-  const wrap = popup.querySelector('.pay-partial-wrap');
-  if(wrap) wrap.style.display = (status==='partial') ? 'block' : 'none';
-}
-
-async function confirmPaymentStatus(id, idx){
-  const key = id+'-'+idx;
-  const sel = _selectedPayStatus[key];
-  if(!sel) return;
-  const c = contracts.find(x=>x.id===id);
-  if(!c) return;
-  const p = c.payments[idx];
-  if(sel === 'partial'){
-    const input = document.getElementById('payPartial-'+id+'-'+idx);
-    const paid = parseFloat(input ? input.value : '');
-    if(isNaN(paid) || paid < 0){ alert('أدخل مبلغاً صحيحاً'); return; }
-    if(paid >= p.amount){ p.status = 'paid'; p.paidAmount = p.amount; }
-    else { p.status = 'unpaid'; p.paidAmount = paid; }
-  }else{
-    p.status = sel;
-    p.paidAmount = sel === 'paid' ? p.amount : 0;
-  }
-  document.querySelectorAll('.pay-popup.show').forEach(pop=>pop.classList.remove('show'));
-  render();
-  try{ await apiSend(`/api/contracts/${id}/payments/${idx}`, 'PATCH', { status: p.status, paidAmount: p.paidAmount }); }
-  catch(e){ alert('تعذر تحديث حالة الدفعة، تحقق من الاتصال بالخادم'); }
-}
-
-document.addEventListener('click', (e)=>{
-  if(!e.target.closest('.pay-toggle') && !e.target.closest('.pay-popup')){
-    document.querySelectorAll('.pay-popup.show').forEach(p=>p.classList.remove('show'));
-  }
+  if(ok) closeReceiptModal();
 });
+async function deleteReceipt(receiptId){
+  if(!confirm('هل تريد حذف هذا السداد من السجل؟')) return;
+  if(await sendReceiptChange('/receipts/' + encodeURIComponent(receiptId), 'DELETE')) renderReceiptModal();
+}
+document.getElementById('receiptClearBtn').addEventListener('click', async () => {
+  if(!confirm('سترجع الدفعة غير مدفوعة ويُمسح سجل سدادها. هل تريد المتابعة؟')) return;
+  if(await sendReceiptChange('', 'PATCH', { status: 'unpaid', paidAmount: 0 })) closeReceiptModal();
+});
+document.getElementById('receiptCloseBtn').addEventListener('click', closeReceiptModal);
+document.getElementById('receiptModalOverlay').addEventListener('click', (e) => { if(e.target.id === 'receiptModalOverlay') closeReceiptModal(); });
 
 async function deleteContract(id){
   if(!confirm('هل تريد حذف هذا العقد؟')) return;
@@ -1942,7 +2248,8 @@ function openEditModal(id){
     amount: p.amount || 0,
     savedAmount: p.amount || 0,
     paidAmount: p.status === 'paid' ? 0 : (p.paidAmount || 0),
-    reminderSent: !!p.reminderSent
+    reminderSent: !!p.reminderSent,
+    receipts: p.receipts || []
   }));
   toggleTaxField();
   updateTaxPreview();
