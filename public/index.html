@@ -2068,7 +2068,19 @@ document.getElementById('hasTaxCheck').addEventListener('change', toggleTaxField
 document.getElementById('addBtn').addEventListener('click', openAddModal);
 
 document.getElementById('paymentFrequency').addEventListener('change', ()=>{ preservePaymentAmounts = false; applyPaymentCount(); });
-document.getElementById('paymentCount').addEventListener('input', ()=>{ preservePaymentAmounts = false; applyPaymentCount(); });
+// يُطبَّق العدد بعد انتهاء الكتابة (change) لا مع كل حرف، حتى لا تُحذف الدفعات أثناء التعديل
+document.getElementById('paymentCount').addEventListener('change', (e)=>{
+  const current = currentPayments.length;
+  const count = parseInt(e.target.value) || 0;
+  if(count < 1 || count === current){ e.target.value = current || 1; return; }
+  const losesPaid = currentPayments.slice(count).some(p => p.status === 'paid' || p.paidAmount > 0);
+  if(losesPaid && !confirm('تقليل العدد سيحذف دفعات مسجّل عليها سداد. هل تريد المتابعة؟')){
+    e.target.value = current;
+    return;
+  }
+  preservePaymentAmounts = false;
+  applyPaymentCount();
+});
 document.getElementById('startDate').addEventListener('change', ()=>{
   if(document.getElementById('paymentFrequency').value !== 'custom') applyPaymentCount();
 });
