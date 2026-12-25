@@ -24,6 +24,9 @@
 - أنشئ متغير بيئة `FIREBASE_SERVICE_ACCOUNT` يحوي كامل محتوى `serviceAccountKey.json`
 - المنصة تتكفل بالباقي (منفذ `PORT` تُعطيه تلقائياً)
 
+## نسيان كلمة مرور المدير
+- شغّل `node recover-admin.js` ثم اكتب كلمة مرور جديدة (كلمات المرور لا تُخزَّن نصياً، فلا يمكن عرض القديمة)
+
 ## ملاحظات أمان
 - `serviceAccountKey.json` في `.gitignore` — لا ترفعه أبداً على GitHub
 - المتغير `FIREBASE_SERVICE_ACCOUNT` سرّي — لا تشاركه

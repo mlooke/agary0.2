@@ -8,6 +8,8 @@ const https = require('https');
 const admin = require('firebase-admin');
 
 const app = express();
+// خلف وسيط الاستضافة (Railway / Render) يؤخذ عنوان الزائر الحقيقي من آخر وسيط فقط
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
 const WA_VERIFY_TOKEN = process.env.WA_VERIFY_TOKEN || '';
@@ -44,6 +46,43 @@ function hashPassword(password, salt) {
   return crypto.scryptSync(String(password), salt, 32).toString('hex');
 }
 
+const MIN_PASSWORD_LENGTH = 8;
+
+// يعيد رسالة خطأ إن كانت كلمة المرور الجديدة غير مقبولة، وإلا نصاً فارغاً
+function passwordError(password) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD_LENGTH) {
+    return `كلمة المرور قصيرة جداً (${MIN_PASSWORD_LENGTH} أحرف على الأقل)`;
+  }
+  return '';
+}
+
+// --- تحديد محاولات الدخول الفاشلة (في الذاكرة) ---
+const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 دقيقة
+const LOGIN_MAX_PER_IP = 5; // لكل حساب من نفس العنوان
+const LOGIN_MAX_PER_USER = 20; // لكل حساب من كل العناوين مجتمعة
+const loginAttempts = new Map(); // key -> { count, resetAt }
+
+// يحجز محاولة قبل فحص كلمة المرور حتى لا تتجاوز الطلبات المتزامنة الحد
+// يعيد عدد الثواني المتبقية إن كان الدخول محظوراً، وإلا 0
+function reserveLoginAttempt(keys) {
+  const now = Date.now();
+  for (const { key, max } of keys) {
+    const entry = loginAttempts.get(key);
+    if (entry && entry.resetAt > now && entry.count >= max) return Math.ceil((entry.resetAt - now) / 1000);
+  }
+  for (const { key } of keys) {
+    const entry = loginAttempts.get(key);
+    if (entry && entry.resetAt > now) entry.count++;
+    else loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  }
+  return 0;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of loginAttempts) if (entry.resetAt <= now) loginAttempts.delete(key);
+}, LOGIN_WINDOW_MS).unref();
+
 function randomToken() {
   return crypto.randomBytes(24).toString('hex');
 }
@@ -77,20 +116,10 @@ function requireAdmin(req, res, next) {
   });
 }
 
-// --- إعداد مجلد PDF ---
-const pdfDir = path.join(__dirname, 'pdf');
-if (!fs.existsSync(pdfDir)) fs.mkdirSync(pdfDir);
-
 // --- إعداد Multer لرفع ملفات PDF ---
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, pdfDir),
-  filename: (req, file, cb) => {
-    const uniqueName = `contract_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.pdf`;
-    cb(null, uniqueName);
-  }
-});
+// يُقرأ الملف من الذاكرة فقط ولا يُحفظ على القرص، فلا تبقى نسخة منه بعد الاستخراج
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (file.mimetype === 'application/pdf') cb(null, true);
@@ -101,7 +130,6 @@ const upload = multer({
 // --- Middleware ---
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/pdf', express.static(pdfDir));
 
 // --- أدوات مساعدة ---
 async function getContractsFull(owner) {
@@ -149,7 +177,8 @@ app.post('/api/auth/register', requireAdmin, async (req, res) => {
   try {
     const name = String(username || '').trim();
     if (name.length < 3) return res.status(400).json({ error: 'اسم المستخدم قصير جداً (3 أحرف على الأقل)' });
-    if (!password || String(password).length < 4) return res.status(400).json({ error: 'كلمة المرور قصيرة جداً (4 أحرف على الأقل)' });
+    const passErr = passwordError(password);
+    if (passErr) return res.status(400).json({ error: passErr });
 
     const existing = await usersRef.child(name).once('value');
     if (existing.exists()) return res.status(409).json({ error: 'اسم المستخدم موجود مسبقاً' });
@@ -158,7 +187,6 @@ app.post('/api/auth/register', requireAdmin, async (req, res) => {
     await usersRef.child(name).set({
       salt,
       passHash: hashPassword(password, salt),
-      passPlain: String(password),
       createdAt: Date.now()
     });
     res.status(201).json({ ok: true, username: name });
@@ -174,7 +202,8 @@ app.post('/api/auth/setup', async (req, res) => {
   try {
     const name = String(username || '').trim();
     if (name.length < 3) return res.status(400).json({ error: 'اسم المستخدم قصير جداً (3 أحرف على الأقل)' });
-    if (!password || String(password).length < 4) return res.status(400).json({ error: 'كلمة المرور قصيرة جداً (4 أحرف على الأقل)' });
+    const passErr = passwordError(password);
+    if (passErr) return res.status(400).json({ error: passErr });
 
     const adminSnap = await adminRef.once('value');
     if (adminSnap.exists()) return res.status(403).json({ error: 'حساب المدير موجود مسبقاً' });
@@ -184,7 +213,6 @@ app.post('/api/auth/setup', async (req, res) => {
       username: name,
       salt,
       passHash: hashPassword(password, salt),
-      passPlain: String(password),
       createdAt: Date.now()
     });
 
@@ -209,6 +237,17 @@ app.post('/api/auth/login', async (req, res) => {
   const { username, password } = req.body;
   try {
     const name = String(username || '').trim();
+    const userKey = 'user:' + name.slice(0, 100);
+    const ipKey = 'ip:' + req.ip + '|' + userKey;
+    const waitSeconds = reserveLoginAttempt([
+      { key: ipKey, max: LOGIN_MAX_PER_IP },
+      { key: userKey, max: LOGIN_MAX_PER_USER },
+    ]);
+    if (waitSeconds) {
+      res.setHeader('Retry-After', String(waitSeconds));
+      return res.status(429).json({ error: `محاولات دخول كثيرة، حاول بعد ${Math.ceil(waitSeconds / 60)} دقيقة` });
+    }
+    const clearAttempts = () => { loginAttempts.delete(ipKey); loginAttempts.delete(userKey); };
     // دخول المدير
     const adminSnap = await adminRef.once('value');
     const adminAcc = adminSnap.val();
@@ -216,6 +255,7 @@ app.post('/api/auth/login', async (req, res) => {
       if (hashPassword(password || '', adminAcc.salt) !== adminAcc.passHash) {
         return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
       }
+      clearAttempts();
       return res.json({ token: newSessionToken(name, 'admin'), username: name, isAdmin: true });
     }
     // دخول مستخدم عادي
@@ -224,6 +264,7 @@ app.post('/api/auth/login', async (req, res) => {
     if (!user || hashPassword(password || '', user.salt) !== user.passHash) {
       return res.status(401).json({ error: 'اسم المستخدم أو كلمة المرور غير صحيحة' });
     }
+    clearAttempts();
     res.json({ token: newSessionToken(name, 'user'), username: name, isAdmin: false });
   } catch (err) {
     console.error(err);
@@ -262,12 +303,12 @@ app.get('/api/auth/users', requireAdmin, async (req, res) => {
     const adminAcc = (await adminRef.once('value')).val() || {};
     const list = [];
     if (adminAcc.username) {
-      list.push({ name: adminAcc.username, passPlain: adminAcc.passPlain || '', createdAt: adminAcc.createdAt || 0, contractsCount: 0, isAdmin: true });
+      list.push({ name: adminAcc.username, createdAt: adminAcc.createdAt || 0, contractsCount: 0, isAdmin: true });
     }
     const snap = await usersRef.once('value');
     const data = snap.val() || {};
     Object.entries(data).forEach(([name, u]) => {
-      list.push({ name, passPlain: u.passPlain || '', createdAt: u.createdAt || 0, contractsCount: 0, isAdmin: false });
+      list.push({ name, createdAt: u.createdAt || 0, contractsCount: 0, isAdmin: false });
     });
     const contractsSnap = await contractsRef.once('value');
     const contracts = contractsSnap.val() || {};
@@ -313,17 +354,19 @@ app.delete('/api/auth/users/:name', requireAdmin, async (req, res) => {
 // تعديل كلمة مرور حساب (للمدير فقط)
 app.put('/api/auth/users/:name/password', requireAdmin, async (req, res) => {
   const name = String(req.params.name || '').trim();
-  const password = String(req.body.password || '');
-  if (password.length < 4) return res.status(400).json({ error: 'كلمة المرور قصيرة جداً (4 أحرف على الأقل)' });
+  const { password } = req.body;
+  const passErr = passwordError(password);
+  if (passErr) return res.status(400).json({ error: passErr });
   try {
     const salt = crypto.randomBytes(16).toString('hex');
+    // passPlain: null يحذف أي نسخة نصية قديمة من كلمة المرور
     const adminAcc = (await adminRef.once('value')).val() || {};
     if (adminAcc.username && name === adminAcc.username) {
-      await adminRef.update({ salt, passHash: hashPassword(password, salt), passPlain: password });
+      await adminRef.update({ salt, passHash: hashPassword(password, salt), passPlain: null });
     } else {
       const existing = await usersRef.child(name).once('value');
       if (!existing.exists()) return res.status(404).json({ error: 'الحساب غير موجود' });
-      await usersRef.child(name).update({ salt, passHash: hashPassword(password, salt), passPlain: password });
+      await usersRef.child(name).update({ salt, passHash: hashPassword(password, salt), passPlain: null });
     }
     // إنهاء جلسات الحساب الأخرى ليُسجّل دخوله بكلمة المرور الجديدة
     const currentToken = (req.headers.authorization || '').slice(7);
@@ -518,8 +561,7 @@ app.delete('/api/contracts/:id', requireAuth, async (req, res) => {
 app.post('/api/contracts/scan-pdf', requireAuth, upload.single('pdf'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'لم يتم رفع ملف PDF' });
   try {
-    const dataBuffer = fs.readFileSync(req.file.path);
-    const pdfData = await pdfParse(dataBuffer);
+    const pdfData = await pdfParse(req.file.buffer);
     const text = pdfData.text || '';
 
     // محاولة الاستخراج بالذكاء الاصطناعي
@@ -527,8 +569,6 @@ app.post('/api/contracts/scan-pdf', requireAuth, upload.single('pdf'), async (re
       const extracted = await callDeepSeek(text);
       applyPropertyNameRule(extracted);
       return res.json({
-        filename: req.file.filename,
-        filepath: `/pdf/${req.file.filename}`,
         extracted,
         source: 'ai'
       });
@@ -540,8 +580,6 @@ app.post('/api/contracts/scan-pdf', requireAuth, upload.single('pdf'), async (re
     const extracted = extractContractData(text);
     applyPropertyNameRule(extracted);
     res.json({
-      filename: req.file.filename,
-      filepath: `/pdf/${req.file.filename}`,
       extracted,
       source: 'local'
     });

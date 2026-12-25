@@ -727,7 +727,7 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
     </div>
     <div class="field">
       <label>كلمة المرور</label>
-      <input type="text" id="newAccountPassword" placeholder="4 أحرف على الأقل">
+      <input type="text" id="newAccountPassword" placeholder="8 أحرف على الأقل">
     </div>
     <div id="newAccountError" class="login-error" style="display:none;"></div>
     <div class="modal-actions">
@@ -739,11 +739,11 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
 
 <div class="modal-overlay" id="passModalOverlay">
   <div class="modal" style="max-width:400px;">
-    <h2>🔑 كلمة المرور</h2>
+    <h2>🔑 تغيير كلمة المرور</h2>
     <p class="pdf-scan-hint" id="passModalUser"></p>
     <div class="field">
-      <label>كلمة المرور</label>
-      <input type="text" id="passInput" placeholder="كلمة المرور">
+      <label>كلمة المرور الجديدة</label>
+      <input type="text" id="passInput" placeholder="8 أحرف على الأقل" autocomplete="off">
     </div>
     <div id="passError" class="login-error" style="display:none;"></div>
     <div class="modal-actions">
@@ -788,8 +788,8 @@ html[data-theme="dark"] .sugg-chip{color:var(--primary);}
 <script>
 let contracts = [];
 let settings = { paymentAlertDays: 7, endAlertDays: 30 };
-let currentPayments = []; // { date, status, amount } — تُبنى منها الدفعات النهائية عند الحفظ
-let preservePaymentAmounts = false; // عندما تكون true تُحفظ مبالغ الدفعات كما قرأها الذكاء من PDF دون إعادة توزيعها
+let currentPayments = []; // { date, status, amount, paidAmount (الجزئي فقط), reminderSent } — تُبنى منها الدفعات النهائية عند الحفظ
+let preservePaymentAmounts = false; // عندما تكون true تُحفظ مبالغ الدفعات كما هي (من PDF أو من العقد المحفوظ) دون إعادة توزيعها
 
 const cardsContainer = document.getElementById('cardsContainer');
 const contractModalOverlay = document.getElementById('contractModalOverlay');
@@ -857,9 +857,9 @@ function applyPaymentCount(){
   }else{
     const start = document.getElementById('startDate').value;
     const dates = generateScheduleDatesByCount(start, count, freq);
-    const prevByDate = {};
-    currentPayments.forEach(p => { prevByDate[p.date] = p.status; });
-    currentPayments = dates.map(d => ({ date: d, status: prevByDate[d] || 'unpaid', amount: 0 }));
+    // الدفعة تُعرف بترتيبها، فيبقى سدادها محفوظاً عند تغيير التواريخ
+    const prev = currentPayments;
+    currentPayments = dates.map((d, i) => ({ status: 'unpaid', amount: 0, ...prev[i], date: d }));
   }
   recalcAmounts();
   renderPaymentsFields();
@@ -888,7 +888,7 @@ function renderPaymentsFields(){
         <div class="field">
           <label>حالة السداد</label>
           <select data-idx="${idx}" class="pay-status-input">
-            <option value="unpaid" ${p.status === 'unpaid' ? 'selected' : ''}>غير مدفوعة</option>
+            <option value="unpaid" ${p.status === 'unpaid' ? 'selected' : ''}>${p.paidAmount > 0 ? 'مدفوعة جزئياً (' + fmtMoney(p.paidAmount) + ')' : 'غير مدفوعة'}</option>
             <option value="paid" ${p.status === 'paid' ? 'selected' : ''}>مدفوعة</option>
           </select>
         </div>
@@ -906,6 +906,21 @@ function renderPaymentsFields(){
       currentPayments[Number(e.target.dataset.idx)].status = e.target.value;
     });
   });
+}
+
+// يجهّز الدفعة للحفظ مع المبلغ المدفوع: المدفوعة = كامل المبلغ، والجزئية التي تغطي المبلغ تصبح مدفوعة
+function finalizePayment(p, label){
+  const amount = p.amount || 0;
+  const partial = p.paidAmount || 0;
+  const isPaid = p.status === 'paid' || (partial > 0 && partial >= amount);
+  return {
+    label,
+    date: p.date,
+    status: isPaid ? 'paid' : 'unpaid',
+    amount,
+    paidAmount: isPaid ? amount : partial,
+    reminderSent: !!p.reminderSent
+  };
 }
 
 function todayStr(){ const d = new Date(); d.setHours(0,0,0,0); return d; }
@@ -1182,8 +1197,8 @@ async function loadAccounts(){
       actions.style.cssText = 'display:flex;gap:6px;';
       const passBtn = document.createElement('button');
       passBtn.className = 'btn btn-sm btn-ghost';
-      passBtn.textContent = '🔑 كلمة المرور';
-      passBtn.onclick = () => openPassModal(u.name, u.passPlain);
+      passBtn.textContent = '🔑 تغيير كلمة المرور';
+      passBtn.onclick = () => openPassModal(u.name);
       actions.appendChild(passBtn);
       if(!u.isAdmin){
         const del = document.createElement('button');
@@ -1213,10 +1228,10 @@ async function deleteAccount(name, rowEl){
 
 let passCtx = null;
 
-function openPassModal(name, currentPass){
+function openPassModal(name){
   passCtx = { name };
   document.getElementById('passModalUser').textContent = 'الحساب: ' + name;
-  document.getElementById('passInput').value = currentPass || '';
+  document.getElementById('passInput').value = '';
   document.getElementById('passError').style.display = 'none';
   document.getElementById('passModalOverlay').classList.add('open');
 }
@@ -1231,7 +1246,7 @@ async function savePassword(){
   const ctx = passCtx;
   const errEl = document.getElementById('passError');
   const val = document.getElementById('passInput').value;
-  if(val.length < 4){ errEl.textContent = 'كلمة المرور قصيرة جداً (4 أحرف على الأقل)'; errEl.style.display = 'block'; return; }
+  if(val.length < 8){ errEl.textContent = 'كلمة المرور قصيرة جداً (8 أحرف على الأقل)'; errEl.style.display = 'block'; return; }
   try{
     await apiSend('/api/auth/users/' + encodeURIComponent(ctx.name) + '/password', 'PUT', { password: val });
     closePassModal();
@@ -1897,7 +1912,7 @@ document.getElementById('pdfFileInput').addEventListener('change', async (e) => 
 function openEditModal(id){
   const c = contracts.find(x=>x.id===id);
   if(!c) return;
-  preservePaymentAmounts = false;
+  preservePaymentAmounts = true;
   document.getElementById('modalTitle').textContent = 'تعديل العقد';
   document.getElementById('pdfScanSection').style.display = 'none';
   document.getElementById('pdfDivider').style.display = 'none';
@@ -1914,7 +1929,13 @@ function openEditModal(id){
   document.getElementById('taxRate').value = c.taxRate;
   document.getElementById('paymentFrequency').value = c.paymentFrequency || 'custom';
   document.getElementById('paymentCount').value = (c.payments || []).length || 1;
-  currentPayments = (c.payments || []).map(p => ({ date: p.date, status: p.status, amount: p.amount || 0 }));
+  currentPayments = (c.payments || []).map(p => ({
+    date: p.date,
+    status: p.status,
+    amount: p.amount || 0,
+    paidAmount: p.status === 'paid' ? 0 : (p.paidAmount || 0),
+    reminderSent: !!p.reminderSent
+  }));
   toggleTaxField();
   updateTaxPreview();
   renderPaymentsFields();
@@ -1996,19 +2017,14 @@ contractForm.addEventListener('submit', async (e)=>{
     hasTax: document.getElementById('hasTaxCheck').checked,
     taxRate: parseFloat(document.getElementById('taxRate').value) || 0,
     paymentFrequency: freq,
-    payments: currentPayments.map((p, idx) => ({
-      label: labelForIndex(freq, idx),
-      date: p.date,
-      status: p.status,
-      amount: p.amount || 0
-    }))
+    payments: currentPayments.map((p, idx) => finalizePayment(p, labelForIndex(freq, idx)))
   };
   try{
     if(id){
       contract.id = id;
       await apiSend(`/api/contracts/${id}`, 'PUT', contract);
       const idx = contracts.findIndex(c=>c.id===id);
-      contracts[idx] = contract;
+      contracts[idx] = { ...contracts[idx], ...contract };
     }else{
       const data = await apiSend('/api/contracts', 'POST', contract);
       contract.id = data.id;
