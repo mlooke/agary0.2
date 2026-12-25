@@ -830,10 +830,19 @@ function computeAmounts(total, count){
   return amounts;
 }
 
+// الدفعات التي أُخرجت بتقليل العدد تبقى هنا حتى الحفظ، فترجع كما هي إذا زاد العدد
+// ترتبط بقائمة currentPayments نفسها، فلا تنتقل إلى عقد آخر عند فتح نموذج جديد
+let removedPayments = { list: null, items: [] };
+function getRemovedPayments(){ return removedPayments.list === currentPayments ? removedPayments.items : []; }
+
 function recalcAmounts(){
   if(preservePaymentAmounts) return;
   const total = parseFloat(document.getElementById('totalValue').value) || 0;
-  const amounts = computeAmounts(total, currentPayments.length);
+  // إذا رجعت دفعات العقد المحفوظ كلها بنفس الإجمالي ترجع مبالغها الأصلية، وإلا يُقسَّم الإجمالي بالتساوي
+  const saved = currentPayments.map(p => p.savedAmount);
+  const keepSaved = saved.length > 0 && saved.every(a => a !== undefined)
+    && Math.abs(saved.reduce((sum, a) => sum + a, 0) - total) < 0.005;
+  const amounts = keepSaved ? saved : computeAmounts(total, currentPayments.length);
   currentPayments.forEach((p, i) => { p.amount = amounts[i] || 0; });
 }
 
@@ -845,22 +854,20 @@ function applyPaymentCount(){
   if(count < 1) count = 1;
   document.getElementById('paymentCount').value = count;
 
+  const all = currentPayments.concat(getRemovedPayments());
   if(freq === 'custom'){
-    if(count > currentPayments.length){
-      while(currentPayments.length < count){
-        const lastDate = currentPayments.length ? currentPayments[currentPayments.length - 1].date : document.getElementById('startDate').value;
-        currentPayments.push({ date: lastDate || '', status: 'unpaid', amount: 0 });
-      }
-    }else{
-      currentPayments = currentPayments.slice(0, count);
+    currentPayments = all.slice(0, count);
+    while(currentPayments.length < count){
+      const lastDate = currentPayments.length ? currentPayments[currentPayments.length - 1].date : document.getElementById('startDate').value;
+      currentPayments.push({ date: lastDate || '', status: 'unpaid', amount: 0 });
     }
   }else{
     const start = document.getElementById('startDate').value;
     const dates = generateScheduleDatesByCount(start, count, freq);
     // الدفعة تُعرف بترتيبها، فيبقى سدادها محفوظاً عند تغيير التواريخ
-    const prev = currentPayments;
-    currentPayments = dates.map((d, i) => ({ status: 'unpaid', amount: 0, ...prev[i], date: d }));
+    currentPayments = dates.map((d, i) => ({ status: 'unpaid', amount: 0, ...all[i], date: d }));
   }
+  removedPayments = { list: currentPayments, items: all.slice(currentPayments.length) };
   recalcAmounts();
   renderPaymentsFields();
 }
@@ -1933,6 +1940,7 @@ function openEditModal(id){
     date: p.date,
     status: p.status,
     amount: p.amount || 0,
+    savedAmount: p.amount || 0,
     paidAmount: p.status === 'paid' ? 0 : (p.paidAmount || 0),
     reminderSent: !!p.reminderSent
   }));
@@ -2003,6 +2011,8 @@ contractForm.addEventListener('submit', async (e)=>{
     alert('يرجى تعبئة تاريخ كل دفعة');
     return;
   }
+  const lostPaid = getRemovedPayments().filter(p => p.status === 'paid' || p.paidAmount > 0).length;
+  if(lostPaid && !confirm('عدد الدفعات الآن ' + currentPayments.length + '، وسيُحذف سداد مسجّل على ' + lostPaid + ' من الدفعات. هل تريد الحفظ؟')) return;
   recalcAmounts();
 
   const contract = {
@@ -2073,11 +2083,6 @@ document.getElementById('paymentCount').addEventListener('change', (e)=>{
   const current = currentPayments.length;
   const count = parseInt(e.target.value) || 0;
   if(count < 1 || count === current){ e.target.value = current || 1; return; }
-  const losesPaid = currentPayments.slice(count).some(p => p.status === 'paid' || p.paidAmount > 0);
-  if(losesPaid && !confirm('تقليل العدد سيحذف دفعات مسجّل عليها سداد. هل تريد المتابعة؟')){
-    e.target.value = current;
-    return;
-  }
   preservePaymentAmounts = false;
   applyPaymentCount();
 });
