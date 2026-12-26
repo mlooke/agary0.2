@@ -1485,10 +1485,10 @@ function setupTools(page){
 }
 
 function conTable(list){
-  return `<div class="card nop"><table class="t"><thead><tr><th>العقار</th><th>المستأجر</th><th>مدة العقد</th><th>الإيجار</th><th>الدفعة القادمة</th><th>الحالة</th><th><span class="vh">خيارات</span></th></tr></thead><tbody>${list.map(c => {
+  return `<div class="card nop"><table class="t"><thead><tr><th>المستأجر</th><th>العقار</th><th>مدة العقد</th><th>الإيجار</th><th>الدفعة القادمة</th><th>الحالة</th><th><span class="vh">خيارات</span></th></tr></thead><tbody>${list.map(c => {
     const next = getNextPayment(c), late = c.cancelled ? 0 : sumOf(c.payments.filter(isOverdue), remainingOf), paid = c.payments.filter(p => remainingOf(p) <= 0).length;
-    return `<tr data-go="${c.id}"><td data-l="العقار">${conLink(c)}</td>
-      <td data-l="المستأجر">${escapeHtml(c.tenantName || '—')}${c.tenantPhone ? `<small>${bdi(c.tenantPhone)}</small>` : ''}</td>
+    return `<tr data-go="${c.id}"><td data-l="المستأجر"><b>${escapeHtml(c.tenantName || '—')}</b>${c.tenantPhone ? `<small>${bdi(c.tenantPhone)}</small>` : ''}</td>
+      <td data-l="العقار">${conLink(c)}</td>
       <td data-l="مدة العقد">${fmtDate(c.startDate)}<small>${fmtDate(c.endDate)}</small>${isEnding(c) ? `<small class="due-t">${endsIn(c) === 0 ? 'ينتهي اليوم' : 'ينتهي خلال ' + nDays(endsIn(c))}</small>` : ''}</td>
       <td data-l="الإيجار">${sar(c.totalValue)}<small>سداد ${freqLabel[c.paymentFrequency] || 'مخصص'}</small></td>
       <td data-l="الدفعة القادمة">${next ? `${fmtDate(next.date)}<small>${paidOf(next) > 0 ? 'المتبقي ' : ''}${mny(remainingOf(next))}</small>` : '<span class="paid-t">لا دفعات متبقية</span>'}</td>
@@ -1600,7 +1600,7 @@ function renderDetail(id){
   const arch = isArchived(c), {net, tax} = computeTax(c.totalValue, c.hasTax, c.taxRate), late = c.cancelled ? [] : c.payments.filter(isOverdue), next = getNextPayment(c);
   const fact = (k, v) => v ? `<div><dt>${k}</dt><dd>${v}</dd></div>` : '';
   cardsContainer.innerHTML = `<a class="back" href="#${arch ? 'archive' : 'contracts'}">‹ ${arch ? 'الأرشيف' : 'العقود'}</a>
-    ${pageHead('con', escapeHtml(c.propertyName), `${c.tenantName ? escapeHtml(c.tenantName) + '، ' : ''}سداد ${freqLabel[c.paymentFrequency] || 'مخصص'}`, `${statusTag(c)}<a class="b" href="#/statement/${c.id}">كشف الحساب</a>${arch ? `<a class="b main" href="#/renew/${c.id}">تجديد العقد</a>` : `<a class="b main" href="#/edit/${c.id}">تعديل العقد</a>`}<button type="button" class="b bad" onclick="deleteContract('${c.id}')">حذف</button>`)}
+    ${pageHead('con', escapeHtml(c.tenantName || c.propertyName), `${c.tenantName && c.propertyName ? escapeHtml(c.propertyName) + '، ' : ''}سداد ${freqLabel[c.paymentFrequency] || 'مخصص'}`, `${statusTag(c)}<a class="b" href="#/statement/${c.id}">كشف الحساب</a>${arch ? `<a class="b main" href="#/renew/${c.id}">تجديد العقد</a>` : `<a class="b main" href="#/edit/${c.id}">تعديل العقد</a>`}<button type="button" class="b bad" onclick="deleteContract('${c.id}')">حذف</button>`)}
     <div class="stats n4">${card('cash', 'sand', 'الإجمالي شامل الضريبة', sar(c.totalValue), `الصافي ${mny(net)}، الضريبة ${mny(tax)}`)}${card('ok', 'green', 'المدفوع', sar(sumOf(c.payments, paidOf)), `${c.payments.filter(p => remainingOf(p) <= 0).length} من ${c.payments.length} دفعات`)}${card('clock', 'blue', 'المتبقي', sar(sumOf(c.payments, remainingOf)), next ? 'القادمة ' + fmtDate(next.date) : 'لا دفعات متبقية')}${card('warn', late.length ? 'red' : 'green', 'المتأخر', sar(sumOf(late, remainingOf)), late.length ? nPays(late.length) : 'لا متأخرات')}</div>
     <section class="card">${renderTimeline(c)}${isEnding(c) ? `<div class="row" style="margin-top:12px"><b class="due-t">${endsIn(c) === 0 ? 'ينتهي العقد اليوم' : 'ينتهي العقد خلال ' + nDays(endsIn(c))}</b>${showEndWaBtn(c) ? `<a class="b" target="_blank" rel="noopener" href="${waUrl(c.tenantPhone, endWhatsMsg(c))}" onclick="sendEndWa(event,'${c.id}',this.href)">تذكير انتهاء العقد</a>` : ''}</div>` : ''}</section>
     <div class="cols"><section class="card"><h2>الدفعات</h2>${c.payments.map((p, i) => payRow(c, p, i)).join('')}</section>
