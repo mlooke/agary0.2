@@ -2153,13 +2153,18 @@ function renderOffer(id){
   if(propsFailed){ cardsContainer.innerHTML = propsDown(); return; }
   const u = byId('units', id); if(!u){ cardsContainer.innerHTML = goneCard('marketing', 'التسويق'); return; }
   const o = offerDraft = {...offerOf(u)};
-  cardsContainer.innerHTML = printHead('عرض للإيجار', escapeHtml(unitFull(u))) + `<a class="back" href="#marketing">‹ التسويق</a>${pageHead('ads', 'عرض ' + escapeHtml(u.name), propLink('unit', u, unitFull(u)), `${unitState(u) === 'free' ? '' : tag(...UNIT_ST[unitState(u)])}<button type="button" class="b" id="offerWa">مشاركة واتساب</button><button type="button" class="b" onclick="printAs('عرض')">طباعة أو حفظ PDF</button><button type="submit" form="offerForm" class="b main">حفظ العرض</button>`)}
+  cardsContainer.innerHTML = printHead('عرض للإيجار', escapeHtml(unitFull(u))) + `<a class="back" href="#marketing">‹ التسويق</a>${pageHead('ads', 'عرض ' + escapeHtml(u.name), propLink('unit', u, unitFull(u)), `${unitState(u) === 'free' ? '' : tag(...UNIT_ST[unitState(u)])}<button type="button" class="b" id="offerShare">مشاركة</button><button type="button" class="b" onclick="printAs('عرض')">طباعة أو حفظ PDF</button><button type="submit" form="offerForm" class="b main">حفظ العرض</button>`)}
     <div class="cols rev"><form class="card set np" id="offerForm"><h2>محتوى العرض</h2><div class="field"><label for="of-title">العنوان</label><input id="of-title" name="title" maxlength="120" value="${escapeAttr(o.title)}"></div><div class="field"><label for="of-price">الإيجار السنوي</label><input id="of-price" name="price" type="number" min="0" step="any" value="${o.price || ''}"></div><div class="field"><label for="of-text">الوصف</label><textarea id="of-text" name="text" rows="5" maxlength="2000">${escapeHtml(o.text)}</textarea></div><div class="field"><label for="of-phone">رقم التواصل</label><input id="of-phone" name="phone" type="tel" dir="ltr" maxlength="30" value="${escapeAttr(o.phone)}"></div><div class="field"><label for="of-pics">صور للطباعة (حتى 6)</label><input id="of-pics" type="file" accept="image/*" multiple><small class="blk">الصور لا تُحفظ في الموقع. تظهر في الطباعة وملف PDF فقط.</small></div></form><section class="card" id="offerView">${offerView(u, o)}</section></div>`;
   const form = document.getElementById('offerForm'), draw = () => { document.getElementById('offerView').innerHTML = offerView(u, offerDraft); };
   form.oninput = e => { if(e.target.name){ offerDraft[e.target.name] = e.target.value; draw(); } };
   form.onsubmit = async e => { e.preventDefault(); try{ const body = {...offerDraft}; await apiSend('/api/offers/' + u.id, 'PUT', body); props.offers[u.id] = {...body, price:round2(body.price)}; toast('حُفظ العرض'); }catch(x){ workError(x, 'تعذر حفظ العرض'); } };
   document.getElementById('of-pics').onchange = e => { (offerPics[u.id] || []).forEach(URL.revokeObjectURL); offerPics[u.id] = [...e.target.files].filter(f => f.type.startsWith('image/')).slice(0, 6).map(f => URL.createObjectURL(f)); draw(); };
-  document.getElementById('offerWa').onclick = () => window.open('https://wa.me/?text=' + enc(offerText(u, offerDraft)), '_blank', 'noopener');
+  document.getElementById('offerShare').onclick = async () => {
+    const text = offerText(u, offerDraft);
+    // نافذة المشاركة العادية في الجوال، وإن لم يدعمها المتصفح يُنسخ النص
+    if(navigator.share){ try{ await navigator.share({text}); return; }catch(e){ if(e.name === 'AbortError') return; } }
+    try{ await navigator.clipboard.writeText(text); toast('نُسخ نص العرض، الصقه في أي تطبيق'); }catch(e){ toast('المشاركة غير متاحة في هذا المتصفح'); }
+  };
 }
 
 /* التقارير. كل عمود: العنوان، ما يظهر في الصفحة، وما يُكتب في Excel */
