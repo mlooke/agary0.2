@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const pdfParse = require('pdf-parse');
 const multer = require('multer');
 const { readEjarContract } = require('./ejar');
+const settlementCalc = require('./public/settlement.js');
 const https = require('https');
 const admin = require('firebase-admin');
 
@@ -364,7 +365,7 @@ app.delete('/api/auth/users/:name', requireAdmin, async (req, res) => {
     const moved = (await propertiesRef.child(name).once('value')).val();
     if (moved && adminAcc && adminAcc.username) {
       const propUpdates = { [name]: null };
-      ['owners', 'buildings', 'units', 'tenants', 'links'].forEach((kind) => Object.entries(moved[kind] || {}).forEach(([id, v]) => {
+      [...Object.keys(PROPERTY_KINDS), 'links', 'money', 'offers'].forEach((kind) => Object.entries(moved[kind] || {}).forEach(([id, v]) => {
         propUpdates[`${adminAcc.username}/${kind}/${id}`] = v;
       }));
       await propertiesRef.update(propUpdates);
@@ -423,13 +424,26 @@ app.get('/api/contracts', requireAuth, async (req, res) => {
 });
 
 // الربط بالوحدة يُحفظ خارج العقد. undefined تعني أن الصفحة لم ترسل وحدة
-async function unitExists(unitId, user) {
-  return !unitId || Object.hasOwn((await getProperties(user)).units, String(unitId));
+// يعيد رسالة خطأ إذا كانت الوحدة غير موجودة أو عليها عقد آخر في نفس المدة
+async function unitError(unitId, contract, contractId, user) {
+  if (!unitId) return '';
+  const props = await getProperties(user);
+  if (!Object.hasOwn(props.units, String(unitId))) return 'الوحدة غير موجودة، حدّث الصفحة';
+  return clashError(String(unitId), contract, contractId, props.links, await getContractsFull(user));
 }
-async function saveUnitLink(unitId, contractId, user) {
-  if (unitId === undefined) return true;
+// العقد الذي ينتهي في نفس يوم بداية التالي لا يُعد تداخلاً
+function clashError(unitId, c, contractId, links, contracts) {
+  if (c.cancelled || !c.startDate || !c.endDate) return '';
+  const x = contracts.find((o) => o.id !== contractId && !o.cancelled && links[o.id] === unitId && o.startDate && o.endDate && c.startDate < o.endDate && o.startDate < c.endDate);
+  return x ? `الوحدة عليها عقد آخر في نفس المدة: ${x.tenantName || x.propertyName || 'بدون اسم'}، من ${x.startDate} إلى ${x.endDate}` : '';
+}
+async function saveUnitLink(unitId, contractId, user, money) {
+  const updates = {};
+  if (unitId !== undefined) updates['links/' + contractId] = unitId ? String(unitId) : null;
+  Object.entries(cleanMoney(money)).forEach(([k, v]) => { updates[`money/${contractId}/${k}`] = v || null; });
+  if (!Object.keys(updates).length) return true;
   try {
-    await propertiesRef.child(user).update({ ['links/' + contractId]: unitId ? String(unitId) : null });
+    await propertiesRef.child(user).update(updates);
     return true;
   } catch (err) { // العقد محفوظ، فلا نعيد خطأ يجعل المستخدم يضيفه مرتين
     console.error(err);
@@ -483,9 +497,10 @@ app.post('/api/contracts', requireAuth, async (req, res) => {
       return res.status(409).json({ error: 'هذا العقد موجود مسبقاً', duplicateId: duplicate.id });
     }
 
-    if (!(await unitExists(c.unitId, req.user))) return res.status(400).json({ error: 'الوحدة غير موجودة، حدّث الصفحة' });
+    const badUnit = await unitError(c.unitId, c, id, req.user);
+    if (badUnit) return res.status(400).json({ error: badUnit });
     await insertContractFn(c, id, req.user);
-    const unitSaved = await saveUnitLink(c.unitId, id, req.user);
+    const unitSaved = await saveUnitLink(c.unitId, id, req.user, c.money);
     res.status(201).json({ id, unitSaved });
   } catch (err) {
     console.error(err);
@@ -497,9 +512,10 @@ app.post('/api/contracts', requireAuth, async (req, res) => {
 app.post('/api/contracts/force', requireAuth, async (req, res) => {
   try {
     const id = newId();
-    if (!(await unitExists(req.body.unitId, req.user))) return res.status(400).json({ error: 'الوحدة غير موجودة، حدّث الصفحة' });
+    const badUnit = await unitError(req.body.unitId, req.body, id, req.user);
+    if (badUnit) return res.status(400).json({ error: badUnit });
     await insertContractFn(req.body, id, req.user);
-    const unitSaved = await saveUnitLink(req.body.unitId, id, req.user);
+    const unitSaved = await saveUnitLink(req.body.unitId, id, req.user, req.body.money);
     res.status(201).json({ id, unitSaved });
   } catch (err) {
     console.error(err);
@@ -518,7 +534,11 @@ app.put('/api/contracts/:id', requireAuth, async (req, res) => {
     const cur = snap.val();
     if (!cur || cur.owner !== req.user) return res.status(404).json({ error: 'العقد غير موجود' });
 
-    if (!(await unitExists(c.unitId, req.user))) return res.status(400).json({ error: 'الوحدة غير موجودة، حدّث الصفحة' });
+    // تداخل قديم لا يمنع تعديل اسم أو دفعة، فالفحص عند تغيير الوحدة أو المدة أو الإلغاء فقط
+    const oldUnit = (await getProperties(req.user)).links[id] || '', unit = c.unitId === undefined ? oldUnit : c.unitId || '';
+    const moved = unit !== oldUnit || (c.startDate || '') !== (cur.startDate || '') || (c.endDate || '') !== (cur.endDate || '') || (cur.cancelled && !c.cancelled);
+    const badUnit = moved && !(c.unitId === undefined && !unit) ? await unitError(unit, c, id, req.user) : '';
+    if (badUnit) return res.status(400).json({ error: badUnit });
     const oldPayments = Object.values(cur.payments || {});
     await ref.set({
       owner: req.user,
@@ -546,7 +566,7 @@ app.put('/api/contracts/:id', requireAuth, async (req, res) => {
         receipts: cleanReceipts(p.receipts === undefined && p.paidAmount > 0 ? (oldPayments[i] || {}).receipts : p.receipts),
       })),
     });
-    const unitSaved = await saveUnitLink(c.unitId, id, req.user);
+    const unitSaved = await saveUnitLink(c.unitId, id, req.user, c.money);
     res.json({ ok: true, unitSaved });
   } catch (err) {
     console.error(err);
@@ -663,8 +683,10 @@ app.delete('/api/contracts/:id', requireAuth, async (req, res) => {
     const snap = await contractsRef.child(id).once('value');
     const cur = snap.val();
     if (!cur || cur.owner !== req.user) return res.status(404).json({ error: 'العقد غير موجود' });
+    const props = await getProperties(req.user);
+    if (Object.values(props.cases).some((k) => k.contractId === id)) return res.status(409).json({ error: 'على هذا العقد قضية مسجلة. احذفها أولاً من الشؤون القانونية.' });
     await contractsRef.child(id).remove();
-    await saveUnitLink('', id, req.user);
+    try { await propertiesRef.child(req.user).update({ ['links/' + id]: null, ['money/' + id]: null }); } catch (err) { console.error(err); }
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -678,6 +700,8 @@ app.delete('/api/contracts/:id', requireAuth, async (req, res) => {
 const BUILDING_TYPES = ['res', 'com', 'mix', 'land', 'other'];
 const cleanText = (v, max = 120) => String(v === undefined || v === null ? '' : v).trim().slice(0, max);
 const cleanNumber = (v, max = 1e12) => Math.min(max, Math.max(0, round2(v)));
+const cleanDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(new Date(v)) ? v : '');
+const oneOf = (v, list, or) => (list.includes(v) ? v : or);
 const nameKey = (v) => cleanText(v, 200).toLowerCase()
   .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
   .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\s،,.\-_]+/g, ' ').trim();
@@ -694,18 +718,49 @@ const PROPERTY_KINDS = {
     rent: cleanNumber(b.rent), maintenance: b.maintenance === true,
   }),
   tenants: (b) => ({ name: cleanText(b.name), phone: cleanText(b.phone, 30), representative: cleanText(b.representative) }),
+  maintenance: (b) => ({
+    title: cleanText(b.title), unitId: cleanText(b.unitId, 60), pri: oneOf(b.pri, ['high', 'mid', 'low'], 'mid'), st: oneOf(b.st, ['open', 'work', 'done'], 'open'),
+    date: cleanDate(b.date), doneDate: b.st === 'done' ? cleanDate(b.doneDate) || cleanDate(b.date) : '', cost: cleanNumber(b.cost), note: cleanText(b.note, 1000),
+  }),
+  cases: (b) => ({
+    contractId: cleanText(b.contractId, 80), type: cleanText(b.type, 60), number: cleanText(b.number, 60), amount: cleanNumber(b.amount),
+    court: cleanText(b.court), next: cleanDate(b.next), st: oneOf(b.st, ['open', 'closed'], 'open'),
+  }),
+  settlements: (b) => ({ ownerId: cleanText(b.ownerId, 60), from: cleanDate(b.from), to: cleanDate(b.to), paid: false }),
 };
+
+// التأمين والعمولة ورقم عقد إيجار: يُحفظ ما أُرسل منها فقط
+function cleanMoney(m) {
+  const out = {}, src = m && typeof m === 'object' ? m : {};
+  const take = { ejar: (v) => cleanText(v, 60), deposit: cleanNumber, commission: cleanNumber, depositBack: cleanNumber, depositDate: cleanDate, depositState: (v) => oneOf(v, ['held', 'back'], ''), commissionPaid: (v) => v === true };
+  Object.keys(take).forEach((k) => { if (src[k] !== undefined) out[k] = take[k](src[k]); });
+  return out;
+}
 
 async function getProperties(user) {
   const data = (await propertiesRef.child(user).once('value')).val() || {};
   return {
     owners: data.owners || {}, buildings: data.buildings || {}, units: data.units || {},
     tenants: data.tenants || {}, links: data.links || {}, logo: data.logo || '',
+    maintenance: data.maintenance || {}, cases: data.cases || {}, settlements: data.settlements || {}, money: data.money || {}, offers: data.offers || {},
   };
 }
 
 // يعيد رسالة خطأ إن كانت البيانات لا تصلح للحفظ
 function propertyError(kind, item, props, id) {
+  if (kind === 'maintenance') {
+    if (!item.title) return 'اكتب المشكلة';
+    if (!Object.hasOwn(props.units, item.unitId)) return 'اختر الوحدة';
+    if (!item.date) return 'أدخل تاريخ البلاغ';
+    return item.st === 'done' && item.doneDate < item.date ? 'تاريخ الإنجاز قبل تاريخ البلاغ' : '';
+  }
+  if (kind === 'cases') return item.type ? '' : 'اختر نوع القضية';
+  if (kind === 'settlements') {
+    if (!Object.hasOwn(props.owners, item.ownerId)) return 'اختر المالك';
+    if (!item.from || !item.to) return 'أدخل بداية الفترة ونهايتها';
+    if (item.from > item.to) return 'تاريخ البداية بعد النهاية';
+    return Object.values(props.settlements).some((s) => s.ownerId === item.ownerId && s.from <= item.to && item.from <= s.to) ? 'توجد تسوية لهذا المالك تشمل بعض هذه الأيام' : '';
+  }
   if (!item.name) return 'اكتب الاسم';
   if (kind === 'buildings') {
     if (item.ownerId && !Object.hasOwn(props.owners, item.ownerId)) return 'المالك غير موجود، حدّث الصفحة';
@@ -718,6 +773,9 @@ function propertyError(kind, item, props, id) {
   return '';
 }
 
+const listOf = (o) => Object.entries(o).map(([id, v]) => ({ ...v, id }));
+const propertyLists = (p) => Object.fromEntries(Object.keys(PROPERTY_KINDS).map((kind) => [kind, listOf(p[kind])]));
+
 async function ownContract(id, user) {
   if (!/^[\w-]{1,80}$/.test(String(id || ''))) return null;
   const c = (await contractsRef.child(id).once('value')).val();
@@ -727,8 +785,9 @@ async function ownContract(id, user) {
 app.get('/api/properties', requireAuth, async (req, res) => {
   try {
     const p = await getProperties(req.user);
-    const list = (o) => Object.entries(o).map(([id, v]) => ({ ...v, id }));
-    res.json({ owners: list(p.owners), buildings: list(p.buildings), units: list(p.units), tenants: list(p.tenants), links: p.links, logo: p.logo });
+    const lists = propertyLists(p);
+    lists.cases.forEach((k) => { k.notes = listOf(k.notes || {}); });
+    res.json({ ...lists, links: p.links, logo: p.logo, money: p.money, offers: p.offers });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'تعذر جلب العقارات' });
@@ -755,7 +814,8 @@ app.post('/api/properties/link', requireAuth, async (req, res) => {
   if (!items.length || items.length > 500) return res.status(400).json({ error: 'اختر عقداً واحداً على الأقل' });
   try {
     const props = await getProperties(req.user);
-    const mine = new Set((await getContractsFull(req.user)).map((c) => c.id));
+    const contracts = await getContractsFull(req.user);
+    const mine = new Set(contracts.map((c) => c.id));
     const updates = {};
     for (const item of items) {
       const contractId = String(item.contractId || ''), buildingName = cleanText(item.building), unitName = cleanText(item.unit);
@@ -771,7 +831,9 @@ app.post('/api/properties/link', requireAuth, async (req, res) => {
         unitId = newPropertyId();
         updates['units/' + unitId] = props.units[unitId] = PROPERTY_KINDS.units({ name: unitName, buildingId });
       }
-      updates['links/' + contractId] = unitId;
+      const contract = contracts.find((c) => c.id === contractId), clash = clashError(unitId, contract, contractId, props.links, contracts);
+      if (clash) return res.status(409).json({ error: `لم يُربط شيء. عقد «${contract.tenantName || contract.propertyName}» على ${buildingName}، ${unitName}: ${clash}` });
+      updates['links/' + contractId] = props.links[contractId] = unitId;
     }
     await propertiesRef.child(req.user).update(updates);
     res.json({ ok: true });
@@ -785,13 +847,91 @@ app.post('/api/properties/link', requireAuth, async (req, res) => {
 app.put('/api/contracts/:id/unit', requireAuth, async (req, res) => {
   const unitId = cleanText(req.body.unitId, 60);
   try {
-    if (!(await ownContract(req.params.id, req.user))) return res.status(404).json({ error: 'العقد غير موجود' });
-    if (unitId && !Object.hasOwn((await getProperties(req.user)).units, unitId)) return res.status(400).json({ error: 'الوحدة غير موجودة، حدّث الصفحة' });
+    const contract = await ownContract(req.params.id, req.user);
+    if (!contract) return res.status(404).json({ error: 'العقد غير موجود' });
+    const badUnit = await unitError(unitId, contract, req.params.id, req.user);
+    if (badUnit) return res.status(400).json({ error: badUnit });
     await propertiesRef.child(req.user).update({ ['links/' + req.params.id]: unitId || null });
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'تعذر تغيير الوحدة' });
+  }
+});
+
+// التأمين والعمولة ورقم عقد إيجار
+app.put('/api/contracts/:id/money', requireAuth, async (req, res) => {
+  try {
+    if (!(await ownContract(req.params.id, req.user))) return res.status(404).json({ error: 'العقد غير موجود' });
+    const money = cleanMoney(req.body);
+    const old = (await getProperties(req.user)).money[req.params.id] || {}, all = { ...old, ...money };
+    if ((all.depositBack || 0) > (all.deposit || 0)) return res.status(400).json({ error: 'المبلغ المُعاد أكبر من مبلغ التأمين' });
+    if (!(await saveUnitLink(undefined, req.params.id, req.user, money))) throw new Error('money not saved');
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر الحفظ' });
+  }
+});
+
+// دفع التسوية للمالك يثبّت أرقامها، وإرجاعها يعيدها محسوبة من السداد المسجل
+app.put('/api/settlements/:id/paid', requireAuth, async (req, res) => {
+  try {
+    const props = await getProperties(req.user), id = req.params.id;
+    if (!Object.hasOwn(props.settlements, id)) return res.status(404).json({ error: 'التسوية غير موجودة، حدّث الصفحة' });
+    const { ownerId, from, to } = props.settlements[id], item = { ownerId, from, to, paid: req.body.paid === true };
+    if (item.paid) {
+      item.paidDate = cleanDate(req.body.date);
+      if (!item.paidDate) return res.status(400).json({ error: 'أدخل تاريخ الدفع' });
+      const { collected, tax, rate, fee, cost, net } = settlementCalc(item, { ...propertyLists(props), links: props.links }, await getContractsFull(req.user));
+      if (req.body.net !== undefined && round2(req.body.net) !== net) return res.status(409).json({ error: 'تغيّرت أرقام التسوية. حدّث الصفحة وراجعها قبل تسجيل الدفع.' });
+      item.totals = { collected, tax, rate, fee, cost, net };
+    }
+    await propertiesRef.child(req.user).child('settlements').child(id).set(item);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر الحفظ' });
+  }
+});
+
+// ملاحظات القضية
+app.post('/api/cases/:id/notes', requireAuth, async (req, res) => {
+  const note = { text: cleanText(req.body.text, 1000), date: cleanDate(req.body.date) };
+  if (!note.text) return res.status(400).json({ error: 'اكتب الملاحظة' });
+  if (!note.date) return res.status(400).json({ error: 'أدخل التاريخ' });
+  try {
+    if (!Object.hasOwn((await getProperties(req.user)).cases, req.params.id)) return res.status(404).json({ error: 'القضية غير موجودة، حدّث الصفحة' });
+    await propertiesRef.child(req.user).update({ [`cases/${req.params.id}/notes/${newPropertyId()}`]: note });
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر الحفظ' });
+  }
+});
+app.delete('/api/cases/:id/notes/:note', requireAuth, async (req, res) => {
+  try {
+    const { cases } = await getProperties(req.user), { id, note } = req.params;
+    if (!Object.hasOwn(cases, id) || !Object.hasOwn(cases[id].notes || {}, note)) return res.status(404).json({ error: 'الملاحظة غير موجودة، حدّث الصفحة' });
+    await propertiesRef.child(req.user).update({ [`cases/${id}/notes/${note}`]: null });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر الحذف' });
+  }
+});
+
+// عرض تأجير الوحدة
+app.put('/api/offers/:unitId', requireAuth, async (req, res) => {
+  const offer = { title: cleanText(req.body.title), price: cleanNumber(req.body.price), text: cleanText(req.body.text, 2000), phone: cleanText(req.body.phone, 30) };
+  if (!offer.title) return res.status(400).json({ error: 'اكتب عنوان العرض' });
+  try {
+    if (!Object.hasOwn((await getProperties(req.user)).units, req.params.unitId)) return res.status(404).json({ error: 'الوحدة غير موجودة، حدّث الصفحة' });
+    await propertiesRef.child(req.user).update({ ['offers/' + req.params.unitId]: offer });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر حفظ العرض' });
   }
 });
 
@@ -822,7 +962,7 @@ app.post('/api/properties/:kind', requireAuth, async (req, res) => {
   if (!Object.hasOwn(PROPERTY_KINDS, kind)) return res.status(404).json({ error: 'غير موجود' });
   try {
     const item = PROPERTY_KINDS[kind](req.body);
-    const error = propertyError(kind, item, await getProperties(req.user), '');
+    const error = kind === 'cases' && !(await ownContract(item.contractId, req.user)) ? 'اختر العقد' : propertyError(kind, item, await getProperties(req.user), '');
     if (error) return res.status(400).json({ error });
     const id = newPropertyId();
     await propertiesRef.child(req.user).child(kind).child(id).set(item);
@@ -835,13 +975,14 @@ app.post('/api/properties/:kind', requireAuth, async (req, res) => {
 
 app.put('/api/properties/:kind/:id', requireAuth, async (req, res) => {
   const { kind, id } = req.params;
-  if (!Object.hasOwn(PROPERTY_KINDS, kind)) return res.status(404).json({ error: 'غير موجود' });
+  if (!Object.hasOwn(PROPERTY_KINDS, kind) || kind === 'settlements') return res.status(404).json({ error: 'غير موجود' });
   try {
     const props = await getProperties(req.user);
     if (!Object.hasOwn(props[kind], id)) return res.status(404).json({ error: 'غير موجود، حدّث الصفحة' });
     const item = PROPERTY_KINDS[kind](req.body);
-    const error = propertyError(kind, item, props, id);
+    const error = kind === 'cases' && !(await ownContract(item.contractId, req.user)) ? 'اختر العقد' : propertyError(kind, item, props, id);
     if (error) return res.status(400).json({ error });
+    if (kind === 'cases') item.notes = props.cases[id].notes || {};
     await propertiesRef.child(req.user).child(kind).child(id).set(item);
     res.json({ ...item, id });
   } catch (err) {
@@ -859,7 +1000,11 @@ app.delete('/api/properties/:kind/:id', requireAuth, async (req, res) => {
     const updates = { [kind + '/' + id]: null };
     if (kind === 'owners' && Object.values(props.buildings).some((b) => b.ownerId === id)) return res.status(409).json({ error: 'لهذا المالك مبانٍ. غيّر مالكها أولاً.' });
     if (kind === 'buildings' && Object.values(props.units).some((u) => u.buildingId === id)) return res.status(409).json({ error: 'في هذا المبنى وحدات. احذفها أولاً.' });
+    if (kind === 'owners' && Object.values(props.settlements).some((s) => s.ownerId === id)) return res.status(409).json({ error: 'لهذا المالك تسويات مسجلة. احذفها أولاً.' });
+    if (kind === 'settlements' && props.settlements[id].paid) return res.status(409).json({ error: 'هذه التسوية مدفوعة. أرجعها غير مدفوعة قبل حذفها.' });
     if (kind === 'units') {
+      if (Object.values(props.maintenance).some((m) => m.unitId === id)) return res.status(409).json({ error: 'على هذه الوحدة طلبات صيانة مسجلة. احذفها أولاً.' });
+      updates['offers/' + id] = null;
       const mine = new Set((await getContractsFull(req.user)).map((c) => c.id));
       const linked = Object.keys(props.links).filter((c) => props.links[c] === id);
       if (linked.some((c) => mine.has(c))) return res.status(409).json({ error: 'على هذه الوحدة عقود مربوطة. غيّر وحدتها أولاً.' });
@@ -1008,7 +1153,10 @@ app.post('/api/assistant', requireAuth, async (req, res) => {
     const alertDays = Number(s.paymentAlertDays) || 7;
     const endAlertDays = Number(s.endAlertDays) || 30;
     const totals = computeAssistantTotals(list, alertDays, endAlertDays);
-    const units = summarizeUnits(await getProperties(req.user), list);
+    const props = await getProperties(req.user);
+    const units = summarizeUnits(props, list), unitName = (id) => { const u = props.units[id]; return u ? `${(props.buildings[u.buildingId] || {}).name || ''}، ${u.name}` : ''; };
+    const maintenance = Object.values(props.maintenance).filter((m) => m.st !== 'done').slice(0, 100).map((m) => ({ problem: m.title, unit: unitName(m.unitId), urgent: m.pri === 'high', status: m.st === 'work' ? 'قيد العمل' : 'جديد', date: m.date }));
+    const cases = Object.values(props.cases).filter((k) => k.st === 'open').slice(0, 100).map((k) => ({ type: k.type, tenant: (list.find((c) => c.id === k.contractId) || {}).tenantName || '', amount: k.amount, court: k.court, nextDate: k.next }));
     totals.unitsCount = units.length;
     totals.vacantUnitsCount = units.filter((u) => u.status === 'شاغرة').length;
     const now = new Date();
@@ -1017,7 +1165,7 @@ app.post('/api/assistant', requireAuth, async (req, res) => {
       date: now.toLocaleDateString('en-CA'),
       weekday: now.toLocaleDateString('ar-SA', { weekday: 'long' }),
     };
-    const context = JSON.stringify({ user: req.user, now: nowInfo, totals, units, contracts: summarizeContracts(list) });
+    const context = JSON.stringify({ user: req.user, now: nowInfo, totals, units, maintenance, cases, contracts: summarizeContracts(list) });
 
     const prompt = `أنت مساعد شخصي خبير بمتابعة عقود الإيجار داخل تطبيق لإدارة العقود.
 
@@ -1036,6 +1184,7 @@ ${context}
 - اعتمد على "now" في البيانات لتحديد الوقت الحالي، واحسب المدد والتواريخ (كم تبقى، كم مضى) من التاريخ الحالي الفعلي لا من أي تخمين.
 - اذكر اسم العقار واسم المستأجر عند ذكر تفاصيل.
 - للسؤال عن الوحدات الشاغرة أو المؤجرة استخدم حقل units، وعددها في totals. إذا كان فارغاً فالمستخدم لم يضف وحداته بعد.
+- للسؤال عن الصيانة المفتوحة استخدم maintenance، وعن القضايا المفتوحة استخدم cases. إذا كان الحقل فارغاً فلا يوجد شيء مفتوح.
 - إذا كانت البيانات لا تكفي للإجابة، اذكر ذلك بصراحة.
 - لا تفصح عن أي معلومات لأي مستخدم آخر غير المستخدم أعلاه.
 - إذا طلب إنشاء شيء منفصل عن متابعة العقود (كقصيدة أو وصفة أو برمجة)، اعتذر بلطف وذكّره أن مهمتك متابعة عقود الإيجار فقط، واعرض عليه المساعدة في استفسارات عقوده.
