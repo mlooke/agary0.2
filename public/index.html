@@ -361,13 +361,22 @@ function getRemovedPayments(){ return removedPayments.list === currentPayments ?
 
 function recalcAmounts(){
   if(preservePaymentAmounts) return;
-  const total = parseFloat(document.getElementById('totalValue').value) || 0;
-  // إذا رجعت دفعات العقد المحفوظ كلها بنفس الإجمالي ترجع مبالغها الأصلية، وإلا يُقسَّم الإجمالي بالتساوي
-  const saved = currentPayments.map(p => p.savedAmount);
-  const keepSaved = saved.length > 0 && saved.every(a => a !== undefined)
-    && Math.abs(saved.reduce((sum, a) => sum + a, 0) - total) < 0.005;
-  const amounts = keepSaved ? saved : computeAmounts(total, currentPayments.length);
+  const amounts = computeAmounts(parseFloat(document.getElementById('totalValue').value) || 0, currentPayments.length);
   currentPayments.forEach((p, i) => { p.amount = amounts[i] || 0; });
+}
+// الفرق بين مجموع الدفعات وقيمة العقد. «إيجار» يقرّب بعض الدفعات، ففرق الريال لا يُحسب
+function amountsGap(){
+  const sum = Math.round(currentPayments.reduce((s, p) => s + (p.amount || 0), 0) * 100) / 100;
+  const gap = Math.round((sum - (parseFloat(document.getElementById('totalValue').value) || 0)) * 100) / 100;
+  return { sum, gap: Math.abs(gap) <= 1 ? 0 : gap };
+}
+function showAmountsHint(){
+  const hint = document.getElementById('paymentCountHint'), { sum, gap } = amountsGap();
+  hint.classList.toggle('late-t', preservePaymentAmounts && !!gap);
+  if(!currentPayments.length){ hint.textContent = 'حدد عدد الدفعات وتاريخ بداية العقد'; return; }
+  if(!preservePaymentAmounts){ hint.textContent = 'قيمة العقد مقسومة بالتساوي. عدّل أي مبلغ إذا كانت الدفعات مختلفة.'; return; }
+  hint.innerHTML = (gap ? 'مجموع الدفعات ' + fmtMoney(sum) + '، ' + (gap > 0 ? 'أكثر' : 'أقل') + ' من قيمة العقد بـ ' + fmtMoney(Math.abs(gap)) + '.' : 'كل دفعة بمبلغها، ومجموعها يساوي قيمة العقد.') + ' <button type="button" class="lk" id="splitBtn">تقسيم بالتساوي</button>';
+  document.getElementById('splitBtn').onclick = () => { preservePaymentAmounts = false; recalcAmounts(); renderPaymentsFields(); };
 }
 
 // يطبّق عدد الدفعات الذي كتبه المستخدم: يولّد التواريخ تلقائيًا في وضع سنوي/شهري،
@@ -400,10 +409,7 @@ function renderPaymentsFields(){
   const freq = document.getElementById('paymentFrequency').value;
   const container = document.getElementById('paymentsListContainer');
 
-  const hint = document.getElementById('paymentCountHint');
-  hint.textContent = currentPayments.length
-    ? (preservePaymentAmounts ? 'مبالغ الدفعات كما هي في العقد.' : 'قيمة كل دفعة تُحسب تلقائياً: الإجمالي مقسوم على عدد الدفعات.')
-    : 'حدد عدد الدفعات وتاريخ بداية العقد';
+  showAmountsHint();
 
   container.innerHTML = currentPayments.map((p, idx) => `
     <div class="payment-row">
@@ -414,7 +420,7 @@ function renderPaymentsFields(){
         </div>
         <div class="field">
           <label>المبلغ</label>
-          <input type="number" value="${(p.amount || 0).toFixed(2)}" readonly disabled>
+          <input type="number" data-idx="${idx}" class="pay-amount-input" aria-label="مبلغ ${escapeAttr(labelForIndex(freq, idx))}" min="0" step="0.01" value="${(p.amount || 0).toFixed(2)}" required>
         </div>
         <div class="field">
           <label>حالة السداد</label>
@@ -430,6 +436,13 @@ function renderPaymentsFields(){
   container.querySelectorAll('.pay-date-input').forEach(inp => {
     inp.addEventListener('change', (e) => {
       currentPayments[Number(e.target.dataset.idx)].date = e.target.value;
+    });
+  });
+  container.querySelectorAll('.pay-amount-input').forEach(inp => {
+    inp.addEventListener('input', (e) => {
+      currentPayments[Number(e.target.dataset.idx)].amount = Math.round((parseFloat(e.target.value) || 0) * 100) / 100;
+      preservePaymentAmounts = true;
+      showAmountsHint();
     });
   });
   container.querySelectorAll('.pay-status-input').forEach(sel => {
@@ -1139,6 +1152,8 @@ contractForm.addEventListener('submit', async (e)=>{
   const lostPaid = getRemovedPayments().filter(p => p.status === 'paid' || p.paidAmount > 0).length;
   if(lostPaid && !await ask('عدد الدفعات الآن ' + currentPayments.length + '، وسيُحذف سداد مسجّل على ' + lostPaid + ' من الدفعات. هل تريد الحفظ؟', 'حفظ وحذف السداد')) return;
   recalcAmounts();
+  const { sum, gap } = amountsGap();
+  if(gap && !await ask('مجموع الدفعات ' + fmtMoney(sum) + ' لا يساوي قيمة العقد. هل تريد الحفظ كما هي؟', 'حفظ كما هي', false)) return;
 
   const contract = {
     propertyName: document.getElementById('propertyName').value.trim(),
@@ -1192,21 +1207,20 @@ contractForm.addEventListener('submit', async (e)=>{
 });
 
 document.getElementById('totalValue').addEventListener('input', ()=>{
-  preservePaymentAmounts = false;
   updateTaxPreview();
+  if(preservePaymentAmounts){ showAmountsHint(); return; }
   recalcAmounts();
   renderPaymentsFields();
 });
 document.getElementById('taxRate').addEventListener('input', updateTaxPreview);
 document.getElementById('hasTaxCheck').addEventListener('change', toggleTaxField);
 
-document.getElementById('paymentFrequency').addEventListener('change', ()=>{ preservePaymentAmounts = false; applyPaymentCount(); });
+document.getElementById('paymentFrequency').addEventListener('change', applyPaymentCount);
 // يُطبَّق العدد بعد انتهاء الكتابة (change) لا مع كل حرف، حتى لا تُحذف الدفعات أثناء التعديل
 document.getElementById('paymentCount').addEventListener('change', (e)=>{
   const current = currentPayments.length;
   const count = parseInt(e.target.value) || 0;
   if(count < 1 || count === current){ e.target.value = current || 1; return; }
-  preservePaymentAmounts = false;
   applyPaymentCount();
 });
 document.getElementById('startDate').addEventListener('change', ()=>{
@@ -1326,7 +1340,6 @@ function fillEditForm(id){
     date: p.date,
     status: p.status,
     amount: p.amount || 0,
-    savedAmount: p.amount || 0,
     paidAmount: p.status === 'paid' ? 0 : (p.paidAmount || 0),
     reminderSent: !!p.reminderSent,
     receipts: p.receipts || []
